@@ -48,6 +48,10 @@ export type Claim = {
   createdAt: Timestamp;
   expiresAt: Timestamp;
   resolvedAt: Timestamp | null;
+  /** 'app' or 'web' (GroupMe link). Missing on claims made before Sprint 4. */
+  source?: 'app' | 'web';
+  holdMinutes?: number;
+  holdVariant?: string;
 };
 
 export const CLAIM_HOLD_MS = 8 * 60 * 1000;

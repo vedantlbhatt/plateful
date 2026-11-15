@@ -73,6 +73,31 @@ Set `EXPO_PUBLIC_EMULATOR_HOST` to your Mac's LAN IP (`127.0.0.1` for the iOS si
   the reminder 10 minutes before the event ends. Tapping it opens Post leftovers with the building
   and room filled in.
 
+## Sprint 4: GroupMe cross-post + web claim page
+
+- **GroupMe bot** (`functions/src/groupme.ts`): when an organizer posts, the bot posts
+  "Free food: Pizza, Klaus 1447, 10 plates left, Vegetarian. Claim a plate (no app needed): <link>"
+  to the group, and an "All gone" follow-up when the post closes.
+- **Web claim page** (`web/`, Firebase Hosting, `/c/<postId>`): no install, no account
+  (Firebase anonymous auth). Claim, live countdown, release, "I picked it up", and the
+  follow-up questions. It calls the same `claimPlate` / `resolveClaim` functions as the app,
+  so the app and the web can never both get the last plate.
+- **Claim source + A/B:** every claim saves `source` (`app` or `web`). App claims hold 8 min;
+  web claims are randomly held 8 or 12 min (`holdVariant`: `web_A_8` / `web_B_12`).
+- **New events:** `groupme_posted`, `groupme_closed_posted`, `link_opened`, `claim_sold_out`,
+  `claim_conflict`, `renotify_sent` (re-alert to the next student when a claim is released or
+  expires), `get_app_tapped`. The CSV export has matching columns.
+
+Setup:
+1. Create a bot for the group at https://dev.groupme.com/bots (no callback URL needed).
+2. `cp functions/.env.example functions/.env` and set `GROUPME_BOT_ID`. Leave it empty to keep
+   posting off. `WEB_BASE_URL` defaults to `https://<project-id>.web.app`.
+3. `firebase deploy --only functions,hosting`.
+
+Local: `npm run emulators` serves the web page at http://127.0.0.1:5002/c/<postId>.
+To test the bot without posting to the real group, put `GROUPME_API_URL=<a local test server>` in
+`functions/.env.local`.
+
 ## Testing data
 
 Every action writes a row to `events` (`post_screen_opened`, `post_created` + `post_time_ms`,
@@ -97,6 +122,7 @@ npm run typecheck
 npm --prefix functions test     # alert text, adjacency, next-student choice
 ```
 
-## Not in this prototype (Sprint 4)
+## Planned for Sprint 5
 
-GroupMe cross-post, web claim page, wider-radius notify on release.
+Operations dashboard (second platform) on the events collection, 12 minute hold for all web
+claims if the A/B result holds, and an "I'm away" snooze for alerts.

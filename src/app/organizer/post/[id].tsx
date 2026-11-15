@@ -40,6 +40,7 @@ export default function OrganizerPost() {
   const live = post.status === 'active';
   const shown = Math.max(0, post.platesLeft + pending);
   const alertsSent = (post as Post & { alertsSent?: number }).alertsSent;
+  const onGroupMe = (post as Post & { groupmePosted?: boolean }).groupmePosted ? ' \u00b7 posted to GroupMe' : '';
 
   const bump = (delta: number) => {
     setPending((p) => p + delta);
@@ -75,8 +76,8 @@ export default function OrganizerPost() {
   const status = !live
     ? `Closed · ${closeLabel(post.closeReason)}`
     : justPosted && post.postTimeMs
-      ? `Live in ${(post.postTimeMs / 1000).toFixed(1)}s${typeof alertsSent === 'number' ? ` · ${alertsSent} ${alertsSent === 1 ? 'student' : 'students'} alerted` : ''}`
-      : `Live${typeof alertsSent === 'number' ? ` · ${alertsSent} ${alertsSent === 1 ? 'student' : 'students'} alerted` : ''}`;
+      ? `Live in ${(post.postTimeMs / 1000).toFixed(1)}s${typeof alertsSent === 'number' ? ` · ${alertsSent} ${alertsSent === 1 ? 'student' : 'students'} alerted` : ''}${onGroupMe}`
+      : `Live${typeof alertsSent === 'number' ? ` · ${alertsSent} ${alertsSent === 1 ? 'student' : 'students'} alerted` : ''}${onGroupMe}`;
 
   return (
     <Screen

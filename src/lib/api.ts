@@ -101,11 +101,11 @@ export async function setThrownOut(postId: string, plates: number | null) {
   logEvent('plates_thrown_out', { postId, metadata: { plates } });
 }
 
-const claimFn = httpsCallable<{ postId: string }, { claimId: string; expiresAt: number }>(functions, 'claimPlate');
+const claimFn = httpsCallable<{ postId: string; source: 'app' }, { claimId: string; expiresAt: number; holdMinutes: number }>(functions, 'claimPlate');
 const resolveFn = httpsCallable<{ claimId: string; action: 'release' | 'pickup' | 'expire' }, { status: string }>(functions, 'resolveClaim');
 
 export async function claimPlate(postId: string) {
-  return (await claimFn({ postId })).data;
+  return (await claimFn({ postId, source: 'app' })).data;
 }
 
 export async function resolveClaim(claimId: string, action: 'release' | 'pickup' | 'expire') {

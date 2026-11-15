@@ -181,7 +181,7 @@ export default function StudentPost() {
               <Headline>Held for you</Headline>
               <Text style={{ fontSize: 22, fontWeight: '700', color: t.colors.text, fontVariant: ['tabular-nums'] }}>{countdownLabel(msLeft)}</Text>
             </Row>
-            <ProgressBar value={Math.max(0, msLeft / CLAIM_HOLD_MS)} showValue={false} size="sm" />
+            <ProgressBar value={Math.max(0, msLeft / (active.expiresAt.toMillis() - active.createdAt.toMillis() || CLAIM_HOLD_MS))} showValue={false} size="sm" />
             <Footnote>Head to {placeLabel(post.building, post.room)}, then tap "I picked it up".</Footnote>
           </Stack>
         </Card>
