@@ -1,6 +1,7 @@
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { CLAIM_HOLD_MS } from './config';
+import { APP_HOLD_MIN, WEB_HOLD_A_MIN, WEB_HOLD_B_MIN } from './config';
+import { logEvents } from './log';
 
 export type ClaimAction = 'release' | 'pickup' | 'expire';
 
@@ -10,48 +11,86 @@ const STATUS_FOR: Record<ClaimAction, string> = {
   expire: 'expired',
 };
 
+export type ClaimSource = 'app' | 'web';
+
+/**
+ * Hold time for a new claim. App students picked a nearby building, so they
+ * keep 8 minutes. Web claims come from the GroupMe link, where students can be
+ * anywhere on campus, so they are split 50/50 between 8 and 12 minutes (A/B).
+ */
+export function pickHold(source: ClaimSource, rand: () => number = Math.random): { minutes: number; variant: string } {
+  if (source === 'app') return { minutes: APP_HOLD_MIN, variant: 'app_8' };
+  return rand() < 0.5 ? { minutes: WEB_HOLD_A_MIN, variant: 'web_A_8' } : { minutes: WEB_HOLD_B_MIN, variant: 'web_B_12' };
+}
+
 /**
  * Claim and plate count change in one transaction, so plates can never be
  * over-claimed and every client's post listener sees the decrement at once.
+ * When the last plate is taken by someone else between our read and our
+ * commit, Firestore retries the transaction; a retry that then finds 0 plates
+ * is a conflict (two people raced for the last plate), not a plain sell-out.
  */
-export async function claimPlate(uid: string, postId: string): Promise<{ claimId: string; expiresAt: number }> {
+export async function claimPlate(
+  uid: string,
+  postId: string,
+  source: ClaimSource = 'app',
+): Promise<{ claimId: string; expiresAt: number; holdMinutes: number }> {
   const db = getFirestore();
   const postRef = db.doc(`posts/${postId}`);
-  return db.runTransaction(async (tx) => {
-    const post = await tx.get(postRef);
-    if (!post.exists) throw new HttpsError('not-found', 'That post is gone.');
-    const p = post.data()!;
-    if (p.status !== 'active') throw new HttpsError('failed-precondition', 'This post is closed.');
-    if (p.organizerId === uid) throw new HttpsError('failed-precondition', 'You posted this one.');
-    if ((p.platesLeft ?? 0) <= 0) throw new HttpsError('resource-exhausted', 'No plates left.');
-    if (p.expiresAt && p.expiresAt.toMillis() <= Date.now()) {
-      throw new HttpsError('failed-precondition', 'This food has been out too long.');
+  const hold = pickHold(source);
+  let attempts = 0;
+  let sawPlates = false;
+  try {
+    return await db.runTransaction(async (tx) => {
+      attempts++;
+      const post = await tx.get(postRef);
+      if (!post.exists) throw new HttpsError('not-found', 'That post is gone.');
+      const p = post.data()!;
+      if (p.status !== 'active') throw new HttpsError('failed-precondition', 'This post is closed.');
+      if (p.organizerId === uid) throw new HttpsError('failed-precondition', 'You posted this one.');
+      if ((p.platesLeft ?? 0) <= 0) throw new HttpsError('resource-exhausted', 'No plates left.');
+      sawPlates = true;
+      if (p.expiresAt && p.expiresAt.toMillis() <= Date.now()) {
+        throw new HttpsError('failed-precondition', 'This food has been out too long.');
+      }
+
+      const existing = await tx.get(
+        db.collection('claims').where('postId', '==', postId).where('studentId', '==', uid).where('status', '==', 'active'),
+      );
+      if (!existing.empty) throw new HttpsError('already-exists', 'You already have a plate held here.');
+
+      const now = Timestamp.now();
+      const expiresAt = Timestamp.fromMillis(now.toMillis() + hold.minutes * 60 * 1000);
+      const claimRef = db.collection('claims').doc();
+      tx.set(claimRef, {
+        postId,
+        studentId: uid,
+        status: 'active',
+        createdAt: now,
+        expiresAt,
+        resolvedAt: null,
+        building: p.building,
+        source,
+        holdMinutes: hold.minutes,
+        holdVariant: hold.variant,
+      });
+      tx.update(postRef, {
+        platesLeft: FieldValue.increment(-1),
+        activeClaims: FieldValue.increment(1),
+        updatedAt: now,
+      });
+      return { claimId: claimRef.id, expiresAt: expiresAt.toMillis(), holdMinutes: hold.minutes };
+    });
+  } catch (err) {
+    if (err instanceof HttpsError && err.code === 'resource-exhausted') {
+      const conflict = attempts > 1 && sawPlates;
+      await logEvents([
+        { type: conflict ? 'claim_conflict' : 'claim_sold_out', postId, userId: uid, metadata: { source, attempts } },
+      ]).catch(() => {});
+      if (conflict) throw new HttpsError('resource-exhausted', 'Someone just took the last plate.');
     }
-
-    const existing = await tx.get(
-      db.collection('claims').where('postId', '==', postId).where('studentId', '==', uid).where('status', '==', 'active'),
-    );
-    if (!existing.empty) throw new HttpsError('already-exists', 'You already have a plate held here.');
-
-    const now = Timestamp.now();
-    const expiresAt = Timestamp.fromMillis(now.toMillis() + CLAIM_HOLD_MS);
-    const claimRef = db.collection('claims').doc();
-    tx.set(claimRef, {
-      postId,
-      studentId: uid,
-      status: 'active',
-      createdAt: now,
-      expiresAt,
-      resolvedAt: null,
-      building: p.building,
-    });
-    tx.update(postRef, {
-      platesLeft: FieldValue.increment(-1),
-      activeClaims: FieldValue.increment(1),
-      updatedAt: now,
-    });
-    return { claimId: claimRef.id, expiresAt: expiresAt.toMillis() };
-  });
+    throw err;
+  }
 }
 
 /**

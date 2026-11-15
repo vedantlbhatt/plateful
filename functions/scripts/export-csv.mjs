@@ -53,6 +53,17 @@ const countBy = (type, key = 'postId') => {
 };
 const alertsSent = countBy('alert_sent');
 const alertsOpened = countBy('alert_opened');
+const linkOpens = countBy('link_opened');
+const soldOut = countBy('claim_sold_out');
+const conflicts = countBy('claim_conflict');
+const renotifies = countBy('renotify_sent');
+const getAppTaps = countBy('get_app_tapped');
+const uniqueLinkDevices = new Map();
+events.filter((e) => e.type === 'link_opened').forEach((e) => {
+  if (!uniqueLinkDevices.has(e.postId)) uniqueLinkDevices.set(e.postId, new Set());
+  uniqueLinkDevices.get(e.postId).add(e.userId);
+});
+const groupmeOk = new Map(events.filter((e) => e.type === 'groupme_posted').map((e) => [e.postId, Boolean(e.metadata?.ok)]));
 const claimsByPost = new Map();
 claims.forEach((c) => claimsByPost.set(c.postId, [...(claimsByPost.get(c.postId) ?? []), c]));
 
@@ -89,6 +100,8 @@ const postCols = [
   'plates_start', 'plates_left_at_close', 'claims_total', 'claims_released', 'claims_expired', 'pickups',
   'plates_thrown_out', 'plates_saved', 'status', 'close_reason', 'organizer_left_in_room',
   'students_in_range', 'alerts_sent', 'alerts_opened',
+  'groupme_posted', 'link_opens', 'link_unique_devices', 'claims_app', 'claims_web', 'pickups_app', 'pickups_web',
+  'claim_sold_out_taps', 'claim_conflicts', 'renotifies_sent', 'get_app_taps',
   'survey_posting_vs_groupme', 'survey_reminder_helped', 'survey_cleanup_attention',
 ];
 const postRows = posts
@@ -126,6 +139,17 @@ const postRows = posts
       students_in_range: p.studentsInRange,
       alerts_sent: alertsSent.get(p.id) ?? 0,
       alerts_opened: alertsOpened.get(p.id) ?? 0,
+      groupme_posted: groupmeOk.get(p.id) ?? false,
+      link_opens: linkOpens.get(p.id) ?? 0,
+      link_unique_devices: uniqueLinkDevices.get(p.id)?.size ?? 0,
+      claims_app: cs.filter((c) => (c.source ?? 'app') === 'app').length,
+      claims_web: cs.filter((c) => c.source === 'web').length,
+      pickups_app: cs.filter((c) => (c.source ?? 'app') === 'app' && c.status === 'picked_up').length,
+      pickups_web: cs.filter((c) => c.source === 'web' && c.status === 'picked_up').length,
+      claim_sold_out_taps: soldOut.get(p.id) ?? 0,
+      claim_conflicts: conflicts.get(p.id) ?? 0,
+      renotifies_sent: renotifies.get(p.id) ?? 0,
+      get_app_taps: getAppTaps.get(p.id) ?? 0,
       survey_posting_vs_groupme: sv.posting_vs_groupme,
       survey_reminder_helped: sv.reminder_helped,
       survey_cleanup_attention: sv.cleanup_attention,
@@ -133,7 +157,7 @@ const postRows = posts
   });
 
 // --- claims.csv: one row per claim, with student survey ---------------------
-const claimCols = ['claim_id', 'post_id', 'student_id', 'building', 'status', 'created_at_et', 'resolved_at_et', 'held_minutes', 'resolved_by', 'survey_food_was_there', 'survey_worth_the_walk', 'survey_keep_alerts_on'];
+const claimCols = ['claim_id', 'post_id', 'student_id', 'building', 'source', 'hold_variant', 'hold_minutes', 'status', 'created_at_et', 'resolved_at_et', 'held_minutes', 'resolved_by', 'survey_food_was_there', 'survey_worth_the_walk', 'survey_keep_alerts_on', 'survey_would_use_link_again'];
 const claimRows = claims
   .filter((c) => keep(c.createdAt))
   .sort((a, b) => (ms(a.createdAt) ?? 0) - (ms(b.createdAt) ?? 0))
@@ -141,6 +165,9 @@ const claimRows = claims
     const sv = surveyByClaim.get(c.id)?.answers ?? {};
     return {
       claim_id: c.id,
+      source: c.source ?? 'app',
+      hold_variant: c.holdVariant ?? 'app_8',
+      hold_minutes: c.holdMinutes ?? 8,
       post_id: c.postId,
       student_id: c.studentId,
       building: c.building,
@@ -152,14 +179,15 @@ const claimRows = claims
       survey_food_was_there: sv.food_was_there,
       survey_worth_the_walk: sv.worth_the_walk,
       survey_keep_alerts_on: sv.keep_alerts_on,
+      survey_would_use_link_again: sv.would_use_link_again,
     };
   });
 
 // --- surveys.csv: raw answers ------------------------------------------------
-const surveyCols = ['survey_id', 'role', 'user_id', 'post_id', 'claim_id', 'outcome', 'submitted_at_et', 'plates_thrown_out', 'posting_vs_groupme', 'reminder_helped', 'cleanup_attention', 'food_was_there', 'worth_the_walk', 'keep_alerts_on'];
+const surveyCols = ['survey_id', 'role', 'user_id', 'post_id', 'claim_id', 'outcome', 'submitted_at_et', 'plates_thrown_out', 'posting_vs_groupme', 'reminder_helped', 'cleanup_attention', 'food_was_there', 'worth_the_walk', 'keep_alerts_on', 'would_use_link_again', 'source'];
 const surveyRows = surveys
   .filter((s) => keep(s.createdAt))
-  .map((s) => ({ survey_id: s.id, role: s.role, user_id: s.userId, post_id: s.postId, claim_id: s.claimId, outcome: s.outcome, submitted_at_et: local(s.createdAt), ...(s.answers ?? {}) }));
+  .map((s) => ({ survey_id: s.id, role: s.role, user_id: s.userId, post_id: s.postId, claim_id: s.claimId, outcome: s.outcome, source: s.source ?? 'app', submitted_at_et: local(s.createdAt), ...(s.answers ?? {}) }));
 
 const outDir = join(root, 'exports', new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19));
 mkdirSync(outDir, { recursive: true });

@@ -27,3 +27,26 @@ test('next student prefers the exact building, skips claimants and token-less us
   assert.equal(pick?.uid, 'b');
   assert.equal(pickNextStudent([s('a', ['coc'], 1)], 'klaus', new Set(['a'])), null);
 });
+
+test('app claims hold 8 min; web claims split between 8 and 12 (A/B)', async () => {
+  const { pickHold } = await import('./claims');
+  assert.deepEqual(pickHold('app', () => 0.9), { minutes: 8, variant: 'app_8' });
+  assert.deepEqual(pickHold('web', () => 0.1), { minutes: 8, variant: 'web_A_8' });
+  assert.deepEqual(pickHold('web', () => 0.9), { minutes: 12, variant: 'web_B_12' });
+});
+
+test('GroupMe messages carry the alert text and a claim link', async () => {
+  const { claimUrl, newPostMessage, closedMessage } = await import('./groupme');
+  const link = claimUrl('https://plateful-gt.web.app/', 'abc123');
+  assert.equal(link, 'https://plateful-gt.web.app/c/abc123');
+  assert.equal(
+    newPostMessage({ food: 'Pizza', building: 'klaus', room: '1447', platesLeft: 10, tags: ['vegetarian'] }, link),
+    'Free food: Pizza, Klaus 1447, 10 plates left, Vegetarian. Claim a plate (no app needed): https://plateful-gt.web.app/c/abc123',
+  );
+  assert.equal(closedMessage({ food: 'Pizza', building: 'klaus', room: '1447' }), 'All gone: Pizza in Klaus 1447. Thanks for grabbing a plate!');
+});
+
+test('posting to GroupMe is skipped when no bot id is set', async () => {
+  const { postToGroupMe } = await import('./groupme');
+  assert.deepEqual(await postToGroupMe('', 'hi'), { ok: false, skipped: true, error: 'GROUPME_BOT_ID not set' });
+});

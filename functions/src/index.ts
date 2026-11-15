@@ -1,17 +1,27 @@
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { defineString } from 'firebase-functions/params';
 import { logger, setGlobalOptions } from 'firebase-functions/v2';
 import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { claimPlate as claimPlateTx, resolveClaim as resolveClaimTx, type ClaimAction } from './claims';
+import { claimPlate as claimPlateTx, resolveClaim as resolveClaimTx, type ClaimAction, type ClaimSource } from './claims';
 import { alertBody, buildingName, REGION } from './config';
+import { claimUrl, closedMessage, newPostMessage, postToGroupMe } from './groupme';
 import { logEvents, type EventRow } from './log';
 import { sendExpoPush, type PushMessage } from './push';
 import { pickNextStudent, studentsInRange } from './recipients';
 
 initializeApp();
 setGlobalOptions({ region: REGION, maxInstances: 10 });
+
+// Set in functions/.env (see .env.example). Empty bot id = GroupMe posting off.
+const GROUPME_BOT_ID = defineString('GROUPME_BOT_ID', { default: '' });
+const WEB_BASE_URL = defineString('WEB_BASE_URL', { default: '' });
+// Only for local testing against a local GroupMe test server.
+const GROUPME_API_URL = defineString('GROUPME_API_URL', { default: '' });
+const groupme = (text: string) => postToGroupMe(GROUPME_BOT_ID.value(), text, GROUPME_API_URL.value() || undefined);
+const webBase = () => WEB_BASE_URL.value() || `https://${process.env.GCLOUD_PROJECT}.web.app`;
 
 const db = () => getFirestore();
 const alertId = () => db().collection('_ids').doc().id;
@@ -51,6 +61,14 @@ export const onPostCreated = onDocumentCreated('posts/{postId}', async (event) =
   );
   await event.data!.ref.update({ alertsSent: messages.length, studentsInRange: students.length });
   logger.info('post alerts', { postId, inRange: students.length, sent: messages.length });
+
+  // Cross-post to the Free Food GroupMe with a web claim link (no install needed).
+  const link = claimUrl(webBase(), postId);
+  const gm = await groupme(newPostMessage(post as any, link));
+  await event.data!.ref.update({ groupmePosted: gm.ok, claimLink: link });
+  await logEvents([
+    { type: 'groupme_posted', postId, userId: post.organizerId, metadata: { ok: gm.ok, skipped: gm.skipped ?? false, status: gm.status ?? null, error: gm.error ?? null, link } },
+  ]);
 });
 
 // ---------------------------------------------------------------------------
@@ -78,6 +96,10 @@ export const onPostUpdated = onDocumentUpdated('posts/{postId}', async (event) =
         },
       },
     ]);
+    if (after.groupmePosted) {
+      const gm = await groupme(closedMessage(after as any));
+      await logEvents([{ type: 'groupme_closed_posted', postId, userId: after.organizerId, metadata: { ok: gm.ok, error: gm.error ?? null } }]);
+    }
     return;
   }
 
@@ -97,7 +119,8 @@ export const claimPlate = onCall(async (req) => {
   if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
   const postId = req.data?.postId;
   if (typeof postId !== 'string') throw new HttpsError('invalid-argument', 'postId required');
-  return claimPlateTx(req.auth.uid, postId);
+  const source: ClaimSource = req.data?.source === 'web' ? 'web' : 'app';
+  return claimPlateTx(req.auth.uid, postId, source);
 });
 
 export const resolveClaim = onCall(async (req) => {
@@ -118,7 +141,9 @@ export const onClaimWrite = onDocumentWritten('claims/{claimId}', async (event) 
   const base = { postId: after.postId, userId: after.studentId };
 
   if (!before) {
-    await logEvents([{ type: 'claim_created', ...base, metadata: { claimId } }]);
+    await logEvents([
+      { type: 'claim_created', ...base, metadata: { claimId, source: after.source ?? 'app', holdMinutes: after.holdMinutes ?? null, holdVariant: after.holdVariant ?? null } },
+    ]);
     return;
   }
   if (before.status !== 'active' || after.status === 'active') return;
@@ -126,7 +151,7 @@ export const onClaimWrite = onDocumentWritten('claims/{claimId}', async (event) 
   const heldMs = after.resolvedAt && after.createdAt ? after.resolvedAt.toMillis() - after.createdAt.toMillis() : null;
   const type = { released: 'claim_released', expired: 'claim_expired', picked_up: 'pickup_confirmed' }[after.status as string];
   if (!type) return;
-  const rows: EventRow[] = [{ type, ...base, metadata: { claimId, heldMs, resolvedBy: after.resolvedBy ?? null } }];
+  const rows: EventRow[] = [{ type, ...base, metadata: { claimId, heldMs, resolvedBy: after.resolvedBy ?? null, source: after.source ?? 'app', holdVariant: after.holdVariant ?? null } }];
 
   if (after.status === 'released' || after.status === 'expired') {
     const next = await notifyNextStudent(after.postId, after.status);
@@ -158,7 +183,7 @@ async function notifyNextStudent(postId: string, reason: string): Promise<EventR
   ]);
   await postRef.update({ releaseNotified: FieldValue.arrayUnion(next.uid) });
   return {
-    type: 'alert_sent',
+    type: 'renotify_sent',
     postId,
     userId: next.uid,
     metadata: { kind: 'release', trigger: reason, alertId: id, channel: 'push', ok: result?.ok ?? false, error: result?.error ?? null, body },
@@ -166,7 +191,7 @@ async function notifyNextStudent(postId: string, reason: string): Promise<EventR
 }
 
 // ---------------------------------------------------------------------------
-// Every minute: expire 8-minute holds, close posts 4 hours after serving.
+// Every minute: expire holds past their expiresAt, close posts 4 hours after serving.
 // ---------------------------------------------------------------------------
 export const sweepClaimsAndPosts = onSchedule({ schedule: 'every 1 minutes', timeZone: 'America/New_York' }, async () => {
   const now = Timestamp.now();

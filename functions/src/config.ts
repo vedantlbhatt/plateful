@@ -1,7 +1,10 @@
 import data from './buildings.json';
 
 export const REGION = 'us-east1';
-export const CLAIM_HOLD_MS = 8 * 60 * 1000;
+/** Claim hold times in minutes. Web claims are A/B tested (see claims.ts pickHold). */
+export const APP_HOLD_MIN = 8;
+export const WEB_HOLD_A_MIN = 8;
+export const WEB_HOLD_B_MIN = 12;
 export const POST_TTL_MS = 4 * 60 * 60 * 1000;
 export const REMINDER_LEAD_MS = 10 * 60 * 1000;
 
