@@ -58,3 +58,4 @@ functions/.env.local
 emulator-data/
 .env.emulator.bak
 .firebase/
+.env.live.bak
