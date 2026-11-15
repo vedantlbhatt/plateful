@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <title>Plateful</title>
+  <meta name="description" content="Claim a plate of leftover catering on campus. No app needed.">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main id="app" aria-live="polite">
+    <header class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <span>Plateful</span>
+    </header>
+
+    <section id="loading" class="state">
+      <p class="muted">Loading...</p>
+    </section>
+
+    <section id="missing" class="state" hidden>
+      <h1>This post is gone</h1>
+      <p class="muted">The link may be old, or the organizer removed it.</p>
+    </section>
+
+    <section id="post" hidden>
+      <img id="photo" alt="" hidden>
+      <p class="eyebrow"><span id="live-dot" class="dot" aria-hidden="true"></span><span id="served"></span></p>
+      <h1 id="food"></h1>
+      <p id="place" class="place"></p>
+      <p id="tags" class="muted"></p>
+
+      <div class="count card">
+        <div id="plates" class="big">0</div>
+        <div id="plates-label" class="muted">plates left</div>
+      </div>
+
+      <div id="hold" class="card" hidden>
+        <div class="row">
+          <strong>Held for you</strong>
+          <span id="countdown" class="countdown">8:00</span>
+        </div>
+        <div class="bar"><div id="bar-fill"></div></div>
+        <p class="muted small" id="hold-help"></p>
+      </div>
+
+      <div id="closed" class="card notice" hidden>
+        <strong>This post is closed.</strong>
+        <span class="muted">The food is gone or the organizer closed it.</span>
+      </div>
+
+      <div id="survey" class="card" hidden>
+        <strong id="survey-title">Enjoy your plate</strong>
+        <div id="survey-qs"></div>
+        <button id="survey-done" class="btn primary" disabled>Done</button>
+        <button id="survey-skip" class="btn plain">Skip</button>
+      </div>
+
+      <p id="error" class="error" role="alert" hidden></p>
+    </section>
+  </main>
+
+  <footer id="actions" hidden>
+    <button id="claim" class="btn primary">Claim a plate</button>
+    <button id="pickup" class="btn primary" hidden>I picked it up</button>
+    <button id="release" class="btn plain" hidden>Release my plate</button>
+    <p id="claim-help" class="muted small center">No app or account needed.</p>
+    <a id="get-app" class="get-app" href="#">Get alerts near your buildings: get Plateful</a>
+  </footer>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

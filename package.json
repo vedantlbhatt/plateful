@@ -37,8 +37,9 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "functions:build": "npm --prefix functions run build",
-    "emulators": "firebase emulators:start --import=./emulator-data --export-on-exit",
-    "export": "node functions/scripts/export-csv.mjs"
+    "emulators": "npm run web:sync && npm --prefix functions run build && firebase emulators:start --import=./emulator-data --export-on-exit",
+    "export": "node functions/scripts/export-csv.mjs",
+    "web:sync": "node -e \"require('fs').copyFileSync('config/buildings.json','web/buildings.json')\""
   },
   "private": true
 }

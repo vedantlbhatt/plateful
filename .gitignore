@@ -50,3 +50,11 @@ service-account*.json
 firebase-debug.log
 firestore-debug.log
 ui-debug.log
+
+# Sprint 4
+web/buildings.json
+functions/.env
+functions/.env.local
+emulator-data/
+.env.emulator.bak
+.firebase/
