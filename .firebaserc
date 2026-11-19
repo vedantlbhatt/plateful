@@ -1,5 +1,27 @@
 {
   "projects": {
     "default": "plateful-gt"
+  },
+  "targets": {
+    "plateful-gt": {
+      "hosting": {
+        "claim": [
+          "plateful-gt"
+        ],
+        "dashboard": [
+          "plateful-gt-ops"
+        ]
+      }
+    },
+    "demo-plateful": {
+      "hosting": {
+        "claim": [
+          "demo-plateful"
+        ],
+        "dashboard": [
+          "demo-plateful-ops"
+        ]
+      }
+    }
   }
 }

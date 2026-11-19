@@ -48,32 +48,62 @@
       "port": 5002
     }
   },
-  "hosting": {
-    "public": "web",
-    "predeploy": [
-      "npm --prefix \"$PROJECT_DIR\" run web:sync"
-    ],
-    "ignore": [
-      "firebase.json",
-      "**/.*"
-    ],
-    "cleanUrls": true,
-    "rewrites": [
-      {
-        "source": "/c/**",
-        "destination": "/index.html"
-      }
-    ],
-    "headers": [
-      {
-        "source": "/c/**",
-        "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "no-cache"
-          }
-        ]
-      }
-    ]
-  }
+  "hosting": [
+    {
+      "target": "claim",
+      "public": "web",
+      "predeploy": [
+        "npm --prefix \"$PROJECT_DIR\" run web:sync"
+      ],
+      "ignore": [
+        "firebase.json",
+        "**/.*"
+      ],
+      "cleanUrls": true,
+      "rewrites": [
+        {
+          "source": "/c/**",
+          "destination": "/index.html"
+        }
+      ],
+      "headers": [
+        {
+          "source": "/c/**",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target": "dashboard",
+      "public": "dashboard/dist",
+      "predeploy": [
+        "npm --prefix \"$PROJECT_DIR/dashboard\" run build"
+      ],
+      "ignore": [
+        "**/.*"
+      ],
+      "rewrites": [
+        {
+          "source": "**",
+          "destination": "/index.html"
+        }
+      ],
+      "headers": [
+        {
+          "source": "/index.html",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }

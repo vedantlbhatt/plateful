@@ -126,3 +126,19 @@ npm --prefix functions test     # alert text, adjacency, next-student choice
 
 Operations dashboard (second platform) on the events collection, 12 minute hold for all web
 claims if the A/B result holds, and an "I'm away" snooze for alerts.
+
+## Operations dashboard (Sprint 5, `dashboard/`)
+
+A separate React + Vite web app, deployed as its own Firebase Hosting site (target `dashboard`).
+Only team accounts with the custom claim `role: 'ops'` can sign in, and the Firestore rules let them
+read `posts`, `claims`, `events` and organizer `users`. The one thing they can write is
+`config/flags`. Views: funnel by channel, food saved per event, organizer activity, and the web
+hold A/B switch. The switch writes `config/flags.webHoldSplit` (share of web claims that get
+12 minutes), and `pickHold` in `functions/src/claims.ts` reads it on every web claim.
+
+- Grant access: `node functions/scripts/grant-ops.mjs teammate@gatech.edu` (`--revoke` to remove).
+- Local: `firebase emulators:start --project demo-plateful --only auth,firestore,functions,hosting`, then open
+  the dashboard's Hosting port (printed at startup).
+- Dev server: `cd dashboard && npm install && npm run dev` with `dashboard/.env.local` (see `.env.example`).
+- Deploy: create the site once (`firebase hosting:sites:create plateful-gt-ops`), then
+  `firebase deploy --only hosting:dashboard,firestore:rules,functions`.

@@ -35,6 +35,21 @@ test('app claims hold 8 min; web claims split between 8 and 12 (A/B)', async () 
   assert.deepEqual(pickHold('web', () => 0.9), { minutes: 12, variant: 'web_B_12' });
 });
 
+test('web hold split comes from config/flags: 1 = all 12 min, 0 = all 8 min, bad values = 50/50', async () => {
+  const { pickHold, normalizeSplit } = await import('./claims');
+  assert.equal(pickHold('web', () => 0.01, 1).minutes, 12);
+  assert.equal(pickHold('web', () => 0.99, 0).minutes, 8);
+  assert.equal(pickHold('web', () => 0.6, 0.5).minutes, 12);
+  assert.equal(pickHold('web', () => 0.4, 0.5).minutes, 8);
+  assert.equal(pickHold('web', () => 0.1, 0.8).minutes, 8);
+  assert.equal(pickHold('web', () => 0.3, 0.8).minutes, 12);
+  assert.equal(pickHold('app', () => 0.99, 1).minutes, 8);
+  assert.equal(normalizeSplit(undefined), 0.5);
+  assert.equal(normalizeSplit('1'), 0.5);
+  assert.equal(normalizeSplit(1.5), 0.5);
+  assert.equal(normalizeSplit(0), 0);
+});
+
 test('GroupMe messages carry the alert text and a claim link', async () => {
   const { claimUrl, newPostMessage, closedMessage } = await import('./groupme');
   const link = claimUrl('https://plateful-gt.web.app/', 'abc123');

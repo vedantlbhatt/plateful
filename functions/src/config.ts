@@ -1,7 +1,7 @@
 import data from './buildings.json';
 
 export const REGION = 'us-east1';
-/** Claim hold times in minutes. Web claims are A/B tested (see claims.ts pickHold). */
+/** Claim hold times in minutes. Web claims are A/B tested; the split lives in config/flags (see claims.ts pickHold). */
 export const APP_HOLD_MIN = 8;
 export const WEB_HOLD_A_MIN = 8;
 export const WEB_HOLD_B_MIN = 12;

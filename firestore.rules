@@ -10,10 +10,13 @@ service cloud.firestore {
         && request.auth.token.email_verified == true
         && request.auth.token.email.lower().matches('.*@gatech[.]edu$');
     }
+    // Operations dashboard: team accounts with the custom claim role 'ops'
+    // (granted by functions/scripts/grant-ops.mjs). Read-only except config/flags.
+    function isOps() { return signedIn() && request.auth.token.role == 'ops'; }
     function onlyKeys(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
 
     match /users/{uid} {
-      allow read: if isSelf(uid);
+      allow read: if isSelf(uid) || isOps();
       allow create: if isSelf(uid)
         && (request.resource.data.role == 'student'
             || (request.resource.data.role == 'organizer' && isGtOrganizer()));
@@ -45,11 +48,12 @@ service cloud.firestore {
 
     // Written only by Cloud Functions (claimPlate / resolveClaim).
     match /claims/{claimId} {
-      allow read: if signedIn() && resource.data.studentId == request.auth.uid;
+      allow read: if (signedIn() && resource.data.studentId == request.auth.uid) || isOps();
     }
 
     // Append-only action log. Server rows are written with the Admin SDK.
     match /events/{eventId} {
+      allow read: if isOps();
       allow create: if signedIn()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.type is string
@@ -67,6 +71,18 @@ service cloud.firestore {
       allow create: if isGtOrganizer() && request.resource.data.organizerId == request.auth.uid
         && request.resource.data.status in ['pending', 'local'];
       allow update, delete: if isGtOrganizer() && resource.data.organizerId == request.auth.uid;
+    }
+
+    // Feature flags. claimPlate reads webHoldSplit (share of web claims that get
+    // the 12-minute hold). Only the dashboard writes, and only these fields.
+    match /config/flags {
+      allow read: if isOps();
+      allow create, update: if isOps()
+        && request.resource.data.keys().hasOnly(['webHoldSplit', 'updatedAt', 'updatedBy'])
+        && request.resource.data.webHoldSplit is number
+        && request.resource.data.webHoldSplit >= 0
+        && request.resource.data.webHoldSplit <= 1
+        && request.resource.data.updatedAt == request.time;
     }
   }
 }
