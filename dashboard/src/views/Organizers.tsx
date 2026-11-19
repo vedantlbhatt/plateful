@@ -2,17 +2,26 @@ import { avg, countBy, dateLabel, ms, postLabel, secs, type Live, type Post } fr
 import { Tile } from './Funnel';
 
 export function Organizers({ live }: { live: Live }) {
-  const edits = countBy(live.events.filter((e) => e.type === 'count_edited'), (e) => e.postId);
+  const eventEdits = countBy(live.events.filter((e) => e.type === 'count_edited'), (e) => e.postId);
   const createdMeta = new Map(live.events.filter((e) => e.type === 'post_created' && e.postId).map((e) => [e.postId!, e.metadata ?? {}]));
-  const postTime = (p: Post) => p.postTimeMs ?? (createdMeta.get(p.id)?.post_time_ms as number | undefined) ?? null;
-  const fromReminder = (p: Post) => Boolean(p.scheduleId) || createdMeta.get(p.id)?.fromReminder === true;
-  const who = (uid: string) => live.users.get(uid)?.displayName || live.users.get(uid)?.email || uid.slice(0, 8);
+  const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+  // Posts restored from the Sprint 5 sheet have no organizerId, createdAt or post_created/count_edited
+  // events; they carry organization, servedAt, fromReminder and countEdits on the post instead.
+  const postTime = (p: Post) => num(p.postTimeMs) ?? num(createdMeta.get(p.id)?.post_time_ms);
+  const fromReminder = (p: Post) => Boolean(p.scheduleId) || p.fromReminder === true || createdMeta.get(p.id)?.fromReminder === true;
+  const edits = (p: Post) => eventEdits.get(p.id) ?? num(p.countEdits) ?? 0;
+  const when = (p: Post) => p.createdAt ?? p.servedAt ?? null;
+  const orgKey = (p: Post) => p.organizerId || (p.organization?.trim() ? `org:${p.organization.trim()}` : 'unknown');
+  const who = (p: Post) => {
+    const u = p.organizerId ? live.users.get(p.organizerId) : undefined;
+    return u?.displayName || u?.email || p.organization?.trim() || (p.organizerId ? p.organizerId.slice(0, 8) : 'Unknown organizer');
+  };
 
-  const posts = [...live.posts].sort((a, b) => (ms(b.createdAt) ?? 0) - (ms(a.createdAt) ?? 0));
+  const posts = [...live.posts].sort((a, b) => (ms(when(b)) ?? 0) - (ms(when(a)) ?? 0));
   const byOrg = new Map<string, Post[]>();
-  posts.forEach((p) => byOrg.set(p.organizerId, [...(byOrg.get(p.organizerId) ?? []), p]));
+  posts.forEach((p) => byOrg.set(orgKey(p), [...(byOrg.get(orgKey(p)) ?? []), p]));
   const times = posts.map(postTime).filter((x): x is number => x != null);
-  const totalEdits = posts.reduce((n, p) => n + (edits.get(p.id) ?? 0), 0);
+  const totalEdits = posts.reduce((n, p) => n + edits(p), 0);
 
   return (
     <section>
@@ -30,14 +39,14 @@ export function Organizers({ live }: { live: Live }) {
             <tr><th>Organizer</th><th className="num">Posts</th><th className="num">From reminder</th><th className="num">Avg time to post</th><th className="num">Count edits</th><th>Last post</th></tr>
           </thead>
           <tbody>
-            {[...byOrg.entries()].map(([uid, list]) => (
-              <tr key={uid}>
-                <td>{who(uid)}</td>
+            {[...byOrg.entries()].map(([key, list]) => (
+              <tr key={key}>
+                <td>{who(list[0])}</td>
                 <td className="num">{list.length}</td>
                 <td className="num">{list.filter(fromReminder).length} of {list.length}</td>
                 <td className="num">{secs(avg(list.map(postTime).filter((x): x is number => x != null)))}</td>
-                <td className="num">{list.reduce((n, p) => n + (edits.get(p.id) ?? 0), 0)}</td>
-                <td>{dateLabel(list[0].createdAt)}</td>
+                <td className="num">{list.reduce((n, p) => n + edits(p), 0)}</td>
+                <td>{dateLabel(when(list[0]))}</td>
               </tr>
             ))}
             {byOrg.size === 0 ? <tr><td colSpan={6} className="muted">No organizer activity yet.</td></tr> : null}
@@ -54,12 +63,12 @@ export function Organizers({ live }: { live: Live }) {
           <tbody>
             {posts.map((p) => (
               <tr key={p.id}>
-                <td>{dateLabel(p.createdAt)}</td>
-                <td>{postLabel(p)}</td>
-                <td>{who(p.organizerId)}</td>
+                <td>{dateLabel(when(p))}</td>
+                <td>{p.eventName?.trim() || postLabel(p)}</td>
+                <td>{who(p)}</td>
                 <td>{fromReminder(p) ? <span className="pill yes">Yes</span> : <span className="pill no">No, posted manually</span>}</td>
                 <td className="num">{secs(postTime(p))}</td>
-                <td className="num">{edits.get(p.id) ?? 0}</td>
+                <td className="num">{edits(p)}</td>
               </tr>
             ))}
           </tbody>

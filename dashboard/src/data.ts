@@ -8,7 +8,14 @@ export const buildingName = (id?: string, stored?: string | null) => stored?.tri
 
 export type Post = {
   id: string;
-  organizerId: string;
+  /** Null on posts restored from the Sprint 5 sheet (sheet_event_*). */
+  organizerId?: string | null;
+  /** Set on restored posts: club name, event name, and the counts the app logged as events. */
+  organization?: string | null;
+  eventName?: string | null;
+  servedAt?: Timestamp | null;
+  fromReminder?: boolean | null;
+  countEdits?: number | null;
   food?: string;
   building: string;
   buildingName?: string;
