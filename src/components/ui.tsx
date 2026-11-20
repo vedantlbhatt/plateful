@@ -31,7 +31,9 @@ import {
 } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BUILDINGS, buildingName } from '@/lib/buildings';
+import { cleanBuildingName, findBuildingByName, normalizeName } from '@/lib/building-match';
+import { buildingName, type Building } from '@/lib/buildings';
+import { addCustomBuilding, guessBuildingFromLocation, useBuildings } from '@/lib/customBuildings';
 import { useKinetikTheme } from '@/lib/kinetik/tokens/theme';
 import type { Palette } from '@/lib/kinetik/tokens/tokens';
 
@@ -145,6 +147,7 @@ const ANDROID: Record<string, string> = {
   gearshape: 'settings',
   xmark: 'close',
   tray: 'inbox',
+  'location.fill': 'my_location',
 };
 
 export function Icon({ name, size = 20, color, weight = 'medium' }: { name: SFSymbol; size?: number; color?: string; weight?: 'regular' | 'medium' | 'semibold' | 'bold' }) {
@@ -430,16 +433,98 @@ export function Loading() {
 // Buildings
 // ---------------------------------------------------------------------------
 
-/** Building field that opens a sheet with the full list. */
-export function BuildingSelect({ value, onChange }: { value: string | null; onChange: (id: string) => void }) {
+/**
+ * Building field that opens a sheet with the full list (bundled + organizer-added).
+ * With `allowAdd`, the sheet's search box doubles as "add a building", and
+ * "Use my location" matches or names the building the organizer is standing in.
+ */
+export function BuildingSelect({
+  value,
+  valueName,
+  onChange,
+  allowAdd = false,
+}: {
+  value: string | null;
+  /** Stored name for `value` (e.g. from the last post), shown if the slug isn't in the list. */
+  valueName?: string | null;
+  onChange: (id: string, name: string) => void;
+  allowAdd?: boolean;
+}) {
   const t = useTheme();
+  const buildings = useBuildings();
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [nearby, setNearby] = useState<Building | null>(null);
+  const [busy, setBusy] = useState<'locating' | 'saving' | null>(null);
+  const [note, setNote] = useState<{ tone: 'info' | 'bad'; text: string } | null>(null);
+
+  const label = value ? buildingName(value, valueName) : null;
+  const q = normalizeName(query);
+  const shown = q ? buildings.filter((b) => normalizeName(b.name).includes(q) || b.id.toLowerCase().includes(q)) : buildings;
+  const exact = query.trim() ? findBuildingByName(query, buildings) : null;
+  const canAdd = allowAdd && cleanBuildingName(query).length >= 2 && !exact;
+
+  const close = () => {
+    setOpen(false);
+    setQuery('');
+    setCoords(null);
+    setNearby(null);
+    setNote(null);
+    setBusy(null);
+  };
+  const pick = (b: Building) => {
+    onChange(b.id, b.name);
+    close();
+  };
+
+  const useLocation = async () => {
+    setBusy('locating');
+    setNote(null);
+    setNearby(null);
+    const g = await guessBuildingFromLocation();
+    setBusy(null);
+    if (g.kind === 'denied') return setNote({ tone: 'bad', text: 'Location is off for Plateful. Type the building name instead.' });
+    if (g.kind === 'error') return setNote({ tone: 'bad', text: g.message });
+    setCoords({ lat: g.lat, lng: g.lng });
+    if (g.kind === 'match') return setNearby(g.building);
+    setQuery(g.suggestedName);
+    setNote({
+      tone: 'info',
+      text: g.suggestedName
+        ? 'Not in the list yet. Check the name, then add it.'
+        : "Couldn't name this spot. Type the building name, then add it.",
+    });
+  };
+
+  const add = async () => {
+    setBusy('saving');
+    setNote(null);
+    try {
+      const b = await addCustomBuilding({ name: query, lat: coords?.lat, lng: coords?.lng, source: coords ? 'location' : 'typed' });
+      pick(b);
+    } catch (e: any) {
+      setBusy(null);
+      setNote({ tone: 'bad', text: e?.message ?? 'Could not add the building.' });
+    }
+  };
+
+  const rowStyle = ({ pressed }: { pressed: boolean }) => ({
+    minHeight: 52,
+    paddingHorizontal: t.space[5],
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    gap: t.space[3],
+    backgroundColor: pressed ? t.colors.surfaceSunken : 'transparent',
+  });
+
   return (
     <>
       <Pressable
         onPress={() => setOpen(true)}
         accessibilityRole="button"
-        accessibilityLabel={value ? `Building, ${buildingName(value)}` : 'Choose a building'}
+        accessibilityLabel={label ? `Building, ${label}` : 'Choose a building'}
         style={({ pressed }) => ({
           minHeight: 50,
           paddingHorizontal: t.space[4],
@@ -453,36 +538,75 @@ export function BuildingSelect({ value, onChange }: { value: string | null; onCh
           justifyContent: 'space-between',
         })}
       >
-        <Text style={{ fontSize: 17, color: value ? t.colors.text : t.colors.textSubtle }}>{value ? buildingName(value) : 'Choose a building'}</Text>
+        <Text style={{ fontSize: 17, color: label ? t.colors.text : t.colors.textSubtle }}>{label ?? 'Choose a building'}</Text>
         <Icon name="chevron.up.chevron.down" size={14} color={t.colors.textSubtle} />
       </Pressable>
-      <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
+      <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
         <View style={{ flex: 1, backgroundColor: t.colors.background }}>
           <Row style={{ justifyContent: 'space-between', paddingHorizontal: t.space[5], paddingTop: t.space[5], paddingBottom: t.space[3] }}>
             <Title>Building</Title>
-            <Button title="Cancel" variant="plain" size="md" onPress={() => setOpen(false)} />
+            <Button title="Cancel" variant="plain" size="md" onPress={close} />
           </Row>
+          <View style={{ paddingHorizontal: t.space[5], paddingBottom: t.space[3], gap: t.space[3] }}>
+            <Input
+              value={query}
+              onChangeText={setQuery}
+              placeholder={allowAdd ? 'Search or add a building' : 'Search buildings'}
+              autoCorrect={false}
+              returnKeyType={canAdd ? 'done' : 'search'}
+              onSubmitEditing={() => (exact ? pick(exact) : canAdd ? add() : undefined)}
+              accessibilityLabel={allowAdd ? 'Search or add a building' : 'Search buildings'}
+            />
+            {allowAdd ? (
+              <Button
+                title={busy === 'locating' ? 'Finding you…' : 'Use my location'}
+                icon="location.fill"
+                variant="secondary"
+                size="md"
+                loading={busy === 'locating'}
+                disabled={busy !== null}
+                onPress={useLocation}
+              />
+            ) : null}
+            {note ? <Banner tone={note.tone}>{note.text}</Banner> : null}
+          </View>
           <FlatList
-            data={BUILDINGS}
+            data={shown}
             keyExtractor={(b) => b.id}
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ paddingBottom: t.space[10] }}
             ItemSeparatorComponent={() => <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: t.colors.border, marginLeft: t.space[5] }} />}
+            ListHeaderComponent={
+              <>
+                {nearby ? (
+                  <Pressable onPress={() => pick(nearby)} accessibilityRole="button" accessibilityLabel={`Near you, ${nearby.name}`} style={rowStyle}>
+                    <View style={{ flex: 1 }}>
+                      <Footnote>Near you</Footnote>
+                      <Body style={{ fontWeight: '600' }}>{nearby.name}</Body>
+                    </View>
+                    <Icon name="location.fill" size={16} color={t.colors.azure} />
+                  </Pressable>
+                ) : null}
+                {canAdd ? (
+                  <Pressable
+                    onPress={add}
+                    disabled={busy !== null}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Add ${cleanBuildingName(query)} as a new building`}
+                    style={rowStyle}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Body style={{ fontWeight: '600' }}>Add “{cleanBuildingName(query)}”</Body>
+                      <Footnote>{coords ? 'New building, saved with your location' : 'New building, others can pick it too'}</Footnote>
+                    </View>
+                    {busy === 'saving' ? <ActivityIndicator color={t.colors.textMuted} /> : <Icon name="plus" size={16} color={t.colors.azure} />}
+                  </Pressable>
+                ) : null}
+              </>
+            }
             renderItem={({ item }) => (
-              <Pressable
-                onPress={() => {
-                  onChange(item.id);
-                  setOpen(false);
-                }}
-                style={({ pressed }) => ({
-                  minHeight: 52,
-                  paddingHorizontal: t.space[5],
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  backgroundColor: pressed ? t.colors.surfaceSunken : 'transparent',
-                })}
-              >
-                <Body style={{ fontWeight: item.id === value ? '600' : '400' }}>{item.name}</Body>
+              <Pressable onPress={() => pick(item)} style={rowStyle}>
+                <Body style={{ flex: 1, fontWeight: item.id === value ? '600' : '400' }}>{item.name}</Body>
                 {item.id === value ? <Icon name="checkmark" size={16} color={t.colors.azure} weight="semibold" /> : null}
               </Pressable>
             )}
@@ -493,22 +617,33 @@ export function BuildingSelect({ value, onChange }: { value: string | null; onCh
   );
 }
 
-/** Multi-select building list (students pick 2 to 3). */
+/**
+ * Multi-select building list (students pick 2 to 3). Organizer-added buildings
+ * get their own group; a picked slug that is in neither list (e.g. restored
+ * data) still shows so it can be unpicked.
+ */
 export function BuildingChecklist({ selected, onChange, max = 3 }: { selected: string[]; onChange: (ids: string[]) => void; max?: number }) {
+  const buildings = useBuildings();
+  const listed = new Set(buildings.map((b) => b.id));
+  const orphans: Building[] = selected.filter((id) => !listed.has(id)).map((id) => ({ id, name: buildingName(id), custom: true }));
+  const campus = buildings.filter((b) => !b.custom);
+  const added = [...buildings.filter((b) => b.custom), ...orphans];
+  const row = (b: Building) => {
+    const on = selected.includes(b.id);
+    return (
+      <ListRow
+        key={b.id}
+        title={b.name}
+        selected={on}
+        disabled={!on && selected.length >= max}
+        onPress={() => onChange(on ? selected.filter((x) => x !== b.id) : [...selected, b.id])}
+      />
+    );
+  };
   return (
-    <Group>
-      {BUILDINGS.map((b) => {
-        const on = selected.includes(b.id);
-        return (
-          <ListRow
-            key={b.id}
-            title={b.name}
-            selected={on}
-            disabled={!on && selected.length >= max}
-            onPress={() => onChange(on ? selected.filter((x) => x !== b.id) : [...selected, b.id])}
-          />
-        );
-      })}
-    </Group>
+    <Stack gap={5}>
+      <Group label={added.length ? 'Campus buildings' : undefined}>{campus.map(row)}</Group>
+      {added.length ? <Group label="Added by organizers">{added.map(row)}</Group> : null}
+    </Stack>
   );
 }

@@ -9,7 +9,8 @@ import { StatusButton, type ButtonStatus } from '@/components/kinetik/status-but
 import { TimeField } from '@/components/TimeField';
 import { Banner, BuildingSelect, Button, Footnote, Input, Overline, Row, Screen, Stack, useTheme } from '@/components/ui';
 import { createPost } from '@/lib/api';
-import { TAGS } from '@/lib/buildings';
+import { buildingName, TAGS } from '@/lib/buildings';
+import { useBuildings } from '@/lib/customBuildings';
 import { logEvent } from '@/lib/log';
 
 const LAST_PLACE_KEY = 'plateful.lastPlace';
@@ -17,11 +18,14 @@ const TAG_OPTIONS = TAGS.map((tag) => ({ value: tag.id, label: tag.label }));
 
 export default function PostLeftovers() {
   const t = useTheme();
-  const params = useLocalSearchParams<{ building?: string; room?: string; scheduleId?: string }>();
+  const params = useLocalSearchParams<{ building?: string; buildingName?: string; room?: string; scheduleId?: string }>();
+  useBuildings(); // loads organizer-added names so a prefilled custom slug shows its name
   // The post timer starts at the first render of this screen.
   const openedAt = useRef(Date.now()).current;
 
   const [building, setBuilding] = useState<string | null>(params.building || null);
+  // Name as last picked or stored; buildingName() falls back to the lists when empty.
+  const [placeName, setPlaceName] = useState<string | null>(params.buildingName || null);
   const [room, setRoom] = useState(params.room ?? '');
   const [food, setFood] = useState('');
   const [plates, setPlates] = useState(10);
@@ -37,8 +41,9 @@ export default function PostLeftovers() {
     if (!params.building) {
       AsyncStorage.getItem(LAST_PLACE_KEY).then((raw) => {
         if (!raw) return;
-        const last = JSON.parse(raw) as { building: string; room: string };
+        const last = JSON.parse(raw) as { building: string; buildingName?: string; room: string };
         setBuilding((b) => b ?? last.building);
+        setPlaceName((n) => n ?? last.buildingName ?? null);
         setRoom((r) => r || last.room);
       });
     }
@@ -57,8 +62,12 @@ export default function PostLeftovers() {
     setError(null);
     setStatus('loading');
     try {
-      const { postId } = await createPost({ food, building, room, platesStart: plates, servedAt, tags, photoUri, scheduleId: params.scheduleId || null }, openedAt);
-      AsyncStorage.setItem(LAST_PLACE_KEY, JSON.stringify({ building, room })).catch(() => {});
+      const name = buildingName(building, placeName);
+      const { postId } = await createPost(
+        { food, building, buildingName: name, room, platesStart: plates, servedAt, tags, photoUri, scheduleId: params.scheduleId || null },
+        openedAt,
+      );
+      AsyncStorage.setItem(LAST_PLACE_KEY, JSON.stringify({ building, buildingName: name, room })).catch(() => {});
       setStatus('success');
       setTimeout(() => router.replace({ pathname: '/organizer/post/[id]', params: { id: postId, justPosted: '1' } }), 600);
     } catch (e: any) {
@@ -96,7 +105,15 @@ export default function PostLeftovers() {
 
       <Stack gap={2}>
         <Overline>Where</Overline>
-        <BuildingSelect value={building} onChange={setBuilding} />
+        <BuildingSelect
+          value={building}
+          valueName={placeName}
+          allowAdd
+          onChange={(id, name) => {
+            setBuilding(id);
+            setPlaceName(name);
+          }}
+        />
         <Input value={room} onChangeText={setRoom} placeholder="Room, e.g. 1116" autoCapitalize="characters" returnKeyType="done" />
       </Stack>
 

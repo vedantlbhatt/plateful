@@ -70,7 +70,7 @@ export function handleNotificationResponse(response: Notifications.NotificationR
     logEvent('reminder_opened', { metadata: { scheduleId: data.scheduleId ?? null, channel: data.channel ?? 'push' } });
     router.push({
       pathname: '/organizer/post-new',
-      params: { building: data.building ?? '', room: data.room ?? '', scheduleId: data.scheduleId ?? '' },
+      params: { building: data.building ?? '', buildingName: data.buildingName ?? '', room: data.room ?? '', scheduleId: data.scheduleId ?? '' },
     });
   }
 }

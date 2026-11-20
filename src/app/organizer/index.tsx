@@ -15,7 +15,7 @@ import { clockLabel, sinceLabel } from '@/lib/time';
 import type { Post } from '@/lib/types';
 import { useNow } from '@/lib/useNow';
 
-type Schedule = { id: string; name: string; building: string; room: string; endsAt: { toDate(): Date }; status: string; localNotificationId?: string };
+type Schedule = { id: string; name: string; building: string; buildingName?: string; room: string; endsAt: { toDate(): Date }; status: string; localNotificationId?: string };
 
 export default function OrganizerHome() {
   const t = useTheme();
@@ -100,7 +100,7 @@ export default function OrganizerHome() {
                     <Stack gap={1} style={{ flex: 1 }}>
                       <Headline numberOfLines={1}>{p.food || 'Free food'}</Headline>
                       <Footnote>
-                        {placeLabel(p.building, p.room)} · {p.createdAt ? sinceLabel(p.createdAt.toMillis(), now) : 'just now'}
+                        {placeLabel(p.building, p.room, p.buildingName)} · {p.createdAt ? sinceLabel(p.createdAt.toMillis(), now) : 'just now'}
                         {p.organizerLeft ? ' · left in room' : ''}
                       </Footnote>
                     </Stack>
@@ -130,11 +130,11 @@ export default function OrganizerHome() {
             <ListRow
               key={s.id}
               icon="clock"
-              title={s.name || placeLabel(s.building, s.room)}
+              title={s.name || placeLabel(s.building, s.room, s.buildingName)}
               subtitle={`Ends ${clockLabel(s.endsAt.toDate())} · ${reminderLabel(s.status)}`}
               onPress={() =>
-                Alert.alert(s.name || 'Event', placeLabel(s.building, s.room), [
-                  { text: 'Post leftovers now', onPress: () => router.push({ pathname: '/organizer/post-new', params: { building: s.building, room: s.room, scheduleId: s.id } }) },
+                Alert.alert(s.name || 'Event', placeLabel(s.building, s.room, s.buildingName), [
+                  { text: 'Post leftovers now', onPress: () => router.push({ pathname: '/organizer/post-new', params: { building: s.building, buildingName: s.buildingName ?? '', room: s.room, scheduleId: s.id } }) },
                   {
                     text: 'Delete reminder',
                     style: 'destructive',

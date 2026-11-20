@@ -3,6 +3,7 @@ import { addDoc, collection, serverTimestamp, Timestamp, updateDoc } from 'fireb
 import { useState } from 'react';
 import { TimeField } from '@/components/TimeField';
 import { Banner, Body, BuildingSelect, Button, Input, Overline, Row, Screen, Stack } from '@/components/ui';
+import { buildingName } from '@/lib/buildings';
 import { db } from '@/lib/firebase';
 import { logEvent } from '@/lib/log';
 import { scheduleLocal } from '@/lib/notifications';
@@ -15,6 +16,7 @@ export default function NewEvent() {
   const { user, profile } = useSession();
   const [name, setName] = useState('');
   const [building, setBuilding] = useState<string | null>(null);
+  const [placeName, setPlaceName] = useState<string | null>(null);
   const [room, setRoom] = useState('');
   const [endsAt, setEndsAt] = useState(() => {
     const d = new Date(Date.now() + 60 * 60 * 1000);
@@ -36,6 +38,7 @@ export default function NewEvent() {
         organizerId: user.uid,
         name: name.trim(),
         building,
+        buildingName: buildingName(building, placeName),
         room: room.trim(),
         endsAt: Timestamp.fromDate(endsAt),
         remindAt: Timestamp.fromDate(remindAt),
@@ -48,6 +51,7 @@ export default function NewEvent() {
           type: 'reminder',
           scheduleId: ref.id,
           building,
+          buildingName: buildingName(building, placeName),
           room: room.trim(),
           channel: 'local',
         });
@@ -67,7 +71,15 @@ export default function NewEvent() {
       <Input label="Event name (optional)" value={name} onChangeText={setName} placeholder="Hackathon kickoff" />
       <Stack gap={2}>
         <Overline>Where</Overline>
-        <BuildingSelect value={building} onChange={setBuilding} />
+        <BuildingSelect
+          value={building}
+          valueName={placeName}
+          allowAdd
+          onChange={(id, name) => {
+            setBuilding(id);
+            setPlaceName(name);
+          }}
+        />
         <Input value={room} onChangeText={setRoom} placeholder="Room, e.g. 1116" autoCapitalize="characters" />
       </Stack>
       <Row style={{ justifyContent: 'space-between' }}>

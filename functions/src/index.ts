@@ -230,7 +230,7 @@ export const sendEventReminders = onSchedule({ schedule: 'every 1 minutes', time
     const ev = doc.data();
     const user = (await db().doc(`users/${ev.organizerId}`).get()).data();
     const token = user?.pushToken;
-    const where = [buildingName(ev.building), ev.room].filter(Boolean).join(' ');
+    const where = [buildingName(ev.building, ev.buildingName), ev.room].filter(Boolean).join(' ');
     let result: { ok: boolean; error?: string } = { ok: false, error: 'no_push_token' };
     if (token) {
       [result] = await sendExpoPush([
@@ -239,7 +239,7 @@ export const sendEventReminders = onSchedule({ schedule: 'every 1 minutes', time
           to: token,
           title: 'Event ending soon',
           body: 'Event ending soon. Any leftovers? Post in 30 sec.',
-          data: { type: 'reminder', scheduleId: doc.id, building: ev.building, room: ev.room ?? '' },
+          data: { type: 'reminder', scheduleId: doc.id, building: ev.building, buildingName: buildingName(ev.building, ev.buildingName), room: ev.room ?? '' },
         },
       ]);
     }

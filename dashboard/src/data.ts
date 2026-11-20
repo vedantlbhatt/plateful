@@ -3,13 +3,15 @@ import { useEffect, useState } from 'react';
 import buildingsFile from '../../config/buildings.json';
 
 const buildingNames = new Map(buildingsFile.buildings.map((b: { id: string; name: string }) => [b.id, b.name]));
-export const buildingName = (id?: string) => (id ? buildingNames.get(id) ?? id : '');
+/** `stored` is the row's own buildingName (custom and restored buildings); it wins. */
+export const buildingName = (id?: string, stored?: string | null) => stored?.trim() || (id ? buildingNames.get(id) ?? id : '');
 
 export type Post = {
   id: string;
   organizerId: string;
   food?: string;
   building: string;
+  buildingName?: string;
   room?: string;
   platesStart: number;
   platesLeft: number;
@@ -122,6 +124,6 @@ export const countBy = <T,>(xs: T[], key: (x: T) => string | null | undefined) =
   return m;
 };
 export const claimSource = (c: Claim) => (c.source === 'web' ? 'web' : 'app');
-export const postLabel = (p: Post) => [p.food?.trim() || 'Free food', [buildingName(p.building), p.room].filter(Boolean).join(' ')].join(' · ');
+export const postLabel = (p: Post) => [p.food?.trim() || 'Free food', [buildingName(p.building, p.buildingName), p.room].filter(Boolean).join(' ')].join(' · ');
 export const dateLabel = (t?: Timestamp | null) =>
   ms(t) == null ? '–' : new Date(ms(t)!).toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric' });

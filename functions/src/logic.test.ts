@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { alertBody, alertBuildings } from './config';
+import { alertBody, alertBuildings, buildingName } from './config';
 import { pickNextStudent } from './recipients';
 
 test('alert text matches "[Food], [Building room], [N] plates left, [tags]"', () => {
@@ -9,6 +9,21 @@ test('alert text matches "[Food], [Building room], [N] plates left, [tags]"', ()
     'Chipotle burritos, Klaus 1116, 12 plates left, Vegetarian, Halal',
   );
   assert.equal(alertBody({ building: 'coc', platesLeft: 1 }), 'Free food, College of Computing, 1 plate left');
+});
+
+test('alert text uses the post\'s stored buildingName for custom and restored buildings', () => {
+  assert.equal(
+    alertBody({ food: 'Bagels', building: 'campusrecreationcenter', buildingName: 'Campus Recreation Center', room: '', platesLeft: 3 }),
+    'Bagels, Campus Recreation Center, 3 plates left',
+  );
+  // Restored rows can carry slugs outside the bundled list.
+  assert.equal(alertBody({ building: 'CRC', platesLeft: 2 }), 'Free food, CRC, 2 plates left');
+  assert.equal(buildingName('klaus', '  '), 'Klaus');
+  assert.equal(buildingName('klaus', 'Klaus Advanced Computing'), 'Klaus Advanced Computing');
+});
+
+test('custom buildings alert only students who picked them (no adjacency yet)', () => {
+  assert.deepEqual(alertBuildings('campusrecreationcenter'), ['campusrecreationcenter']);
 });
 
 test('adjacency is symmetric', () => {

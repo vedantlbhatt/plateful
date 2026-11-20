@@ -1,6 +1,6 @@
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { APP_HOLD_MIN, WEB_HOLD_A_MIN, WEB_HOLD_B_MIN } from './config';
+import { APP_HOLD_MIN, buildingName, WEB_HOLD_A_MIN, WEB_HOLD_B_MIN } from './config';
 import { logEvents } from './log';
 
 export type ClaimAction = 'release' | 'pickup' | 'expire';
@@ -98,6 +98,7 @@ export async function claimPlate(
         expiresAt,
         resolvedAt: null,
         building: p.building,
+        buildingName: buildingName(p.building, p.buildingName),
         source,
         holdMinutes: hold.minutes,
         holdVariant: hold.variant,

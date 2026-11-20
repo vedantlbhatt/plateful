@@ -151,7 +151,7 @@ export default function StudentPost() {
           <Footnote style={{ fontWeight: '600' }}>{live ? `Served ${sinceLabel(post.servedAt.toMillis(), now)}` : 'Closed'}</Footnote>
         </Row>
         <Display>{post.food || 'Free food'}</Display>
-        <Headline style={{ fontWeight: '500' }}>{placeLabel(post.building, post.room)}</Headline>
+        <Headline style={{ fontWeight: '500' }}>{placeLabel(post.building, post.room, post.buildingName)}</Headline>
         <Footnote>
           Served at {clockLabel(post.servedAt.toDate())}
           {post.tags.length ? ` · ${post.tags.map(tagLabel).join(', ')}` : ''}
@@ -182,7 +182,7 @@ export default function StudentPost() {
               <Text style={{ fontSize: 22, fontWeight: '700', color: t.colors.text, fontVariant: ['tabular-nums'] }}>{countdownLabel(msLeft)}</Text>
             </Row>
             <ProgressBar value={Math.max(0, msLeft / (active.expiresAt.toMillis() - active.createdAt.toMillis() || CLAIM_HOLD_MS))} showValue={false} size="sm" />
-            <Footnote>Head to {placeLabel(post.building, post.room)}, then tap "I picked it up".</Footnote>
+            <Footnote>Head to {placeLabel(post.building, post.room, post.buildingName)}, then tap "I picked it up".</Footnote>
           </Stack>
         </Card>
       ) : null}

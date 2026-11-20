@@ -4,11 +4,13 @@ import {
   serverTimestamp,
   setDoc,
   collection,
+  getDoc,
   Timestamp,
   updateDoc,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { buildingName } from './buildings';
 import { auth, db, functions, storage } from './firebase';
 import { logEvent } from './log';
 import { POST_TTL_MS } from './types';
@@ -16,6 +18,8 @@ import { POST_TTL_MS } from './types';
 export type NewPost = {
   food: string;
   building: string;
+  /** Human-readable name saved next to the slug, e.g. "College of Computing". */
+  buildingName: string;
   room: string;
   platesStart: number;
   servedAt: Date;
@@ -35,6 +39,7 @@ export async function createPost(input: NewPost, screenOpenedAt: number): Promis
     organizerId: uid,
     food: input.food.trim(),
     building: input.building,
+    buildingName: input.buildingName.trim() || input.building,
     room: input.room.trim(),
     photoUrl: null,
     platesStart: input.platesStart,
@@ -56,11 +61,22 @@ export async function createPost(input: NewPost, screenOpenedAt: number): Promis
   const postTimeMs = Date.now() - screenOpenedAt;
   logEvent('post_created', {
     postId: postRef.id,
-    metadata: { post_time_ms: postTimeMs, platesStart: input.platesStart, building: input.building, tags: input.tags, hasPhoto: Boolean(input.photoUri), fromReminder: Boolean(input.scheduleId) },
+    metadata: { post_time_ms: postTimeMs, platesStart: input.platesStart, building: input.building, buildingName: input.buildingName, tags: input.tags, hasPhoto: Boolean(input.photoUri), fromReminder: Boolean(input.scheduleId) },
   });
   updateDoc(postRef, { postTimeMs }).catch(() => {});
   if (input.photoUri) uploadPhoto(postRef.id, input.photoUri).catch((e) => console.warn('[plateful] photo upload failed', e?.message));
   return { postId: postRef.id, postTimeMs };
+}
+
+/** The post's building slug and name, for copying onto surveys. Never throws: a survey must save even offline-ish. */
+async function postPlace(postId: string): Promise<{ building: string | null; buildingName: string | null }> {
+  try {
+    const p = (await getDoc(doc(db, 'posts', postId))).data();
+    if (!p?.building) return { building: null, buildingName: null };
+    return { building: p.building, buildingName: buildingName(p.building, p.buildingName) };
+  } catch {
+    return { building: null, buildingName: null };
+  }
 }
 
 async function uploadPhoto(postId: string, uri: string) {
@@ -121,10 +137,13 @@ export async function saveSurvey(input: {
 }) {
   const uid = auth.currentUser!.uid;
   const id = input.role === 'organizer' ? `organizer_${input.postId}` : `student_${input.claimId}`;
+  const place = await postPlace(input.postId);
   await setDoc(doc(db, 'surveys', id), {
     userId: uid,
     role: input.role,
     postId: input.postId,
+    building: place.building,
+    buildingName: place.buildingName,
     claimId: input.claimId ?? null,
     outcome: input.outcome,
     answers: input.answers,

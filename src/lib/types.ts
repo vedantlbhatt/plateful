@@ -4,6 +4,7 @@ export type Role = 'organizer' | 'student';
 
 export type UserProfile = {
   role: Role;
+  /** Building slugs for alerts: bundled ones (config/buildings.json) or organizer-added ones (`buildings` collection). */
   buildings: string[];
   pushToken: string | null;
   alertsEnabled?: boolean;
@@ -19,6 +20,8 @@ export type Post = {
   organizerId: string;
   food: string;
   building: string;
+  /** Human-readable building name. Missing on posts made before custom buildings. */
+  buildingName?: string;
   room: string;
   photoUrl: string | null;
   platesStart: number;
@@ -45,6 +48,8 @@ export type Claim = {
   postId: string;
   studentId: string;
   status: ClaimStatus;
+  building?: string;
+  buildingName?: string;
   createdAt: Timestamp;
   expiresAt: Timestamp;
   resolvedAt: Timestamp | null;

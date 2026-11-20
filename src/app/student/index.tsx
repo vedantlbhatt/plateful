@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/kinetik/empty-state';
 import { Skeleton, SkeletonGroup } from '@/components/kinetik/skeleton-sweep';
 import { Card, Footnote, Headline, Icon, LiveDot, Row, Stack, useTheme } from '@/components/ui';
 import { alertText, buildingName, inRangeBuildings, placeLabel, tagLabel } from '@/lib/buildings';
+import { useBuildings } from '@/lib/customBuildings';
 import { db } from '@/lib/firebase';
 import { listenError, logEvent } from '@/lib/log';
 import { notifyLocally } from '@/lib/notifications';
@@ -17,6 +18,7 @@ import { useNow } from '@/lib/useNow';
 export default function StudentFeed() {
   const t = useTheme();
   const { profile } = useSession();
+  useBuildings(); // names for organizer-added buildings in the header
   const [posts, setPosts] = useState<Post[]>([]);
   const [loaded, setLoaded] = useState(false);
   const now = useNow(30000);
@@ -74,7 +76,7 @@ export default function StudentFeed() {
         keyExtractor={(p) => p.id}
         ListHeaderComponent={
           <Footnote style={{ marginBottom: t.space[2], marginLeft: t.space[1] }}>
-            {(profile?.buildings ?? []).map(buildingName).join(', ')} and next door
+            {(profile?.buildings ?? []).map((id) => buildingName(id)).join(', ')} and next door
           </Footnote>
         }
         ListEmptyComponent={
@@ -110,7 +112,7 @@ function PostCard({ post: p, now }: { post: Post; now: number }) {
                 <Footnote>served {sinceLabel(p.servedAt.toMillis(), now)}</Footnote>
               </Row>
               <Headline numberOfLines={2}>{p.food || 'Free food'}</Headline>
-              <Footnote>{placeLabel(p.building, p.room)}</Footnote>
+              <Footnote>{placeLabel(p.building, p.room, p.buildingName)}</Footnote>
               {p.tags.length ? <Footnote style={{ color: t.colors.textSubtle }}>{p.tags.map(tagLabel).join(' · ')}</Footnote> : null}
             </Stack>
             <View style={{ alignItems: 'flex-end', minWidth: 56 }}>

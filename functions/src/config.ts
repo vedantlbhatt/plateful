@@ -19,8 +19,9 @@ for (const [a, list] of Object.entries(data.adjacency as Record<string, string[]
   }
 }
 
-export function buildingName(id: string): string {
-  return names.get(id) ?? id;
+/** `stored` is the post's own `buildingName` (custom and restored buildings); it wins over the bundled list. */
+export function buildingName(id: string, stored?: string | null): string {
+  return stored?.trim() || names.get(id) || id;
 }
 
 /** A post in `building` alerts students who picked it or any building adjacent to it. */
@@ -39,11 +40,12 @@ const TAG_LABELS: Record<string, string> = {
 export function alertBody(post: {
   food?: string;
   building: string;
+  buildingName?: string | null;
   room?: string;
   platesLeft: number;
   tags?: string[];
 }): string {
-  const where = [buildingName(post.building), post.room].filter(Boolean).join(' ');
+  const where = [buildingName(post.building, post.buildingName), post.room].filter(Boolean).join(' ');
   const plates = `${post.platesLeft} ${post.platesLeft === 1 ? 'plate' : 'plates'} left`;
   const parts = [post.food?.trim() || 'Free food', where, plates];
   const tags = (post.tags ?? []).map((t) => TAG_LABELS[t] ?? t);

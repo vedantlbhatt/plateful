@@ -76,7 +76,8 @@ function listen() {
 }
 
 // ---------------------------------------------------------------- render
-const place = (p) => [buildings[p.building] || p.building, p.room].filter(Boolean).join(' ');
+// Prefer the name saved on the post (custom and restored buildings), then the bundled list.
+const place = (p) => [p.buildingName || buildings[p.building] || p.building, p.room].filter(Boolean).join(' ');
 const ago = (ms) => {
   const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
   if (m < 1) return 'just now';

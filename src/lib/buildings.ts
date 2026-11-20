@@ -1,10 +1,35 @@
 import data from '../../config/buildings.json';
 
-export type Building = { id: string; name: string };
+export type Building = {
+  id: string;
+  name: string;
+  lat?: number | null;
+  lng?: number | null;
+  /** True for buildings organizers added in the app (Firestore `buildings` collection). */
+  custom?: boolean;
+};
 
+/** The bundled campus list (config/buildings.json). Custom buildings live in Firestore; see customBuildings.ts. */
 export const BUILDINGS: Building[] = data.buildings;
 
 const byId = new Map(BUILDINGS.map((b) => [b.id, b]));
+/** Names of organizer-added buildings, filled in by customBuildings.ts once Firestore answers. */
+const customById = new Map<string, Building>();
+
+export function isKnownBuilding(id: string): boolean {
+  return byId.has(id);
+}
+
+/** Replaces the custom-building registry (bundled slugs always win). */
+export function setCustomBuildings(list: Building[]) {
+  customById.clear();
+  for (const b of list) if (!byId.has(b.id)) customById.set(b.id, { ...b, custom: true });
+}
+
+/** Bundled buildings in config order, then custom ones A to Z. */
+export function allBuildings(): Building[] {
+  return [...BUILDINGS, ...[...customById.values()].sort((a, b) => a.name.localeCompare(b.name))];
+}
 
 const adjacency = new Map<string, Set<string>>();
 for (const [a, list] of Object.entries(data.adjacency as Record<string, string[]>)) {
@@ -16,8 +41,13 @@ for (const [a, list] of Object.entries(data.adjacency as Record<string, string[]
   }
 }
 
-export function buildingName(id: string | undefined | null): string {
-  return (id && byId.get(id)?.name) || id || 'Unknown building';
+/**
+ * Display name for a building slug. `stored` is the `buildingName` saved on the
+ * post/claim/event; it wins, so restored and custom buildings show the name the
+ * organizer saw. Then the bundled list, then custom buildings, then the slug.
+ */
+export function buildingName(id: string | undefined | null, stored?: string | null): string {
+  return stored?.trim() || (id && (byId.get(id)?.name ?? customById.get(id)?.name)) || id || 'Unknown building';
 }
 
 /** The picked buildings plus every building adjacent to one of them. */
@@ -39,14 +69,14 @@ export function tagLabel(id: string): string {
 }
 
 /** "[Food], [Building room], [N] plates left, [tags]" (same as functions/src/config.ts alertBody). */
-export function alertText(p: { food?: string; building: string; room?: string; platesLeft: number; tags?: string[] }): string {
-  const where = [buildingName(p.building), p.room].filter(Boolean).join(' ');
+export function alertText(p: { food?: string; building: string; buildingName?: string | null; room?: string; platesLeft: number; tags?: string[] }): string {
+  const where = [buildingName(p.building, p.buildingName), p.room].filter(Boolean).join(' ');
   const parts = [p.food?.trim() || 'Free food', where, `${p.platesLeft} ${p.platesLeft === 1 ? 'plate' : 'plates'} left`];
   if (p.tags?.length) parts.push(p.tags.map(tagLabel).join(', '));
   return parts.join(', ');
 }
 
 /** "Klaus 1116", or just "Klaus" when no room was given. */
-export function placeLabel(building: string, room?: string | null): string {
-  return [buildingName(building), room?.trim()].filter(Boolean).join(' ');
+export function placeLabel(building: string, room?: string | null, name?: string | null): string {
+  return [buildingName(building, name), room?.trim()].filter(Boolean).join(' ');
 }

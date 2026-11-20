@@ -40,6 +40,14 @@
           "cameraPermission": "Plateful uses the camera so you can snap a photo of the leftover food.",
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Plateful uses your location only when you tap \"Use my location\" while posting, to fill in the building you're in.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false
+        }
       ]
     ],
     "scheme": "plateful",

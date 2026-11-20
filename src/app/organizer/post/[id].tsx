@@ -101,7 +101,7 @@ export default function OrganizerPost() {
         </Row>
         <Display>{post.food || 'Free food'}</Display>
         <Footnote>
-          {placeLabel(post.building, post.room)} · served {clockLabel(post.servedAt.toDate())}, {sinceLabel(post.servedAt.toMillis(), now)}
+          {placeLabel(post.building, post.room, post.buildingName)} · served {clockLabel(post.servedAt.toDate())}, {sinceLabel(post.servedAt.toMillis(), now)}
           {post.tags.length ? ` · ${post.tags.map(tagLabel).join(', ')}` : ''}
         </Footnote>
         {post.organizerLeft && live ? <Banner>You left this in the room. It is still live.</Banner> : null}
