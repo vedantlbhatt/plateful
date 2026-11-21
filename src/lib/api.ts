@@ -1,6 +1,6 @@
 import {
   doc,
-  runTransaction,
+  increment,
   serverTimestamp,
   setDoc,
   collection,
@@ -88,14 +88,11 @@ async function uploadPhoto(postId: string, uri: string) {
 }
 
 export async function editPlates(postId: string, delta: number) {
-  const postRef = doc(db, 'posts', postId);
-  const next = await runTransaction(db, async (tx) => {
-    const snap = await tx.get(postRef);
-    const left = Math.max(0, (snap.data()?.platesLeft ?? 0) + delta);
-    tx.update(postRef, { platesLeft: left, updatedAt: serverTimestamp() });
-    return left;
-  });
-  logEvent('count_edited', { postId, metadata: { delta, platesLeft: next } });
+  // An atomic increment shows in this device's post listener at once and never
+  // conflicts with a claim or another tap. A transaction only showed after the
+  // server round trip and retried when taps overlapped. Rules keep it at 0 or more.
+  await updateDoc(doc(db, 'posts', postId), { platesLeft: increment(delta), updatedAt: serverTimestamp() });
+  logEvent('count_edited', { postId, metadata: { delta } });
 }
 
 export async function closeFoodGone(postId: string) {

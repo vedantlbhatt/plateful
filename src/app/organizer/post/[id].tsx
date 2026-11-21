@@ -20,7 +20,6 @@ export default function OrganizerPost() {
   const toast = useToast();
   const { id, justPosted } = useLocalSearchParams<{ id: string; justPosted?: string }>();
   const [post, setPost] = useState<Post | null>(null);
-  const [pending, setPending] = useState(0); // optimistic +/- taps not yet confirmed
   const [busy, setBusy] = useState(false);
   const now = useNow(15000);
 
@@ -38,15 +37,15 @@ export default function OrganizerPost() {
 
   if (!post) return <Loading />;
   const live = post.status === 'active';
-  const shown = Math.max(0, post.platesLeft + pending);
+  // editPlates' increment lands in this snapshot right away, so no local optimistic count.
+  const shown = Math.max(0, post.platesLeft);
   const alertsSent = (post as Post & { alertsSent?: number }).alertsSent;
   const onGroupMe = (post as Post & { groupmePosted?: boolean }).groupmePosted ? ' \u00b7 posted to GroupMe' : '';
 
   const bump = (delta: number) => {
-    setPending((p) => p + delta);
-    editPlates(post.id, delta)
-      .catch((e) => toast.show({ title: 'Could not update the count', description: e?.message, tone: 'danger' }))
-      .finally(() => setPending((p) => p - delta));
+    editPlates(post.id, delta).catch((e) =>
+      toast.show({ title: 'Could not update the count', description: e?.message, tone: 'danger' }),
+    );
   };
 
   const foodGone = async () => {
