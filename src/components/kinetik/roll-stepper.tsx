@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -6,9 +6,11 @@ import {
   View,
   type AccessibilityActionEvent,
   type StyleProp,
+  type TextStyle,
   type ViewStyle,
 } from 'react-native';
 import Animated, {
+  type SharedValue,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
@@ -78,7 +80,9 @@ export function RollStepper({
   if (roll.to !== value) {
     setRoll({ from: roll.to, to: value, dir: value > roll.to ? 1 : -1, id: roll.id + 1 });
   }
+  // Progress of the current roll, and which roll it belongs to (see Figure).
   const t = useSharedValue(1);
+  const started = useSharedValue(0);
   const bump = useSharedValue(0);
   // The latest value for steps fired from a held button, between renders.
   const latest = useRef(value);
@@ -86,11 +90,13 @@ export function RollStepper({
     latest.current = value;
   }, [value]);
 
-  useEffect(() => {
+  // Before paint, so the new figures never show a stale frame.
+  useLayoutEffect(() => {
     if (roll.id === 0) return;
     t.set(0);
+    started.set(roll.id);
     t.set(reduced ? 1 : withSpring(1, spring('snappy')));
-  }, [roll.id, reduced, t]);
+  }, [roll.id, reduced, t, started]);
 
   const nudge = (dir: number) => {
     haptic('thud');
@@ -115,18 +121,18 @@ export function RollStepper({
 
   // Hold to repeat: a pause, then steps that come faster and faster.
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const repeated = useRef(false);
+  // Set when a touch already stepped on press-in, so onPress (also fired by
+  // VoiceOver, which sends no press-in) doesn't step a second time.
+  const pressedIn = useRef(false);
   const stop = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
   };
   useEffect(() => stop, []);
   const start = (dir: 1 | -1) => {
-    repeated.current = false;
     if (!repeat) return;
     let delay = FIRST_MS;
     const tick = () => {
-      repeated.current = true;
       if (!stepBy(dir)) return stop();
       delay = Math.max(FLOOR_MS, delay * 0.86);
       timer.current = setTimeout(tick, delay);
@@ -134,17 +140,6 @@ export function RollStepper({
     timer.current = setTimeout(tick, HOLD_MS);
   };
 
-  const outgoing = useAnimatedStyle(() => ({
-    opacity: 1 - t.get(),
-    transform: [{ translateY: -roll.dir * t.get() * HEIGHT * 0.55 }, { scale: 1 - t.get() * 0.2 }],
-  }));
-  const incoming = useAnimatedStyle(() => ({
-    opacity: t.get(),
-    transform: [
-      { translateY: roll.dir * (1 - t.get()) * HEIGHT * 0.55 },
-      { scale: 0.8 + t.get() * 0.2 },
-    ],
-  }));
   const figure = useAnimatedStyle(() => ({ transform: [{ translateX: bump.get() }] }));
 
   const onAccessibilityAction = (e: AccessibilityActionEvent) => {
@@ -159,10 +154,23 @@ export function RollStepper({
         // Left undefined when enabled, so Pressable keeps the limit in accessibilityState;
         // a press at the limit still bumps the figure.
         disabled={disabled || undefined}
-        onPressIn={() => start(dir)}
-        onPressOut={stop}
+        // Step on touch-down like a native stepper, not on release.
+        onPressIn={() => {
+          pressedIn.current = true;
+          stepBy(dir);
+          start(dir);
+        }}
+        onPressOut={() => {
+          stop();
+          // onPress runs right after this on a full tap; a cancelled touch gets no
+          // onPress, so clear the flag afterwards either way.
+          setTimeout(() => {
+            pressedIn.current = false;
+          }, 0);
+        }}
         onPress={() => {
-          if (!repeated.current) stepBy(dir);
+          if (!pressedIn.current) stepBy(dir);
+          pressedIn.current = false;
         }}
         accessibilityRole="button"
         accessibilityLabel={`${dir === 1 ? 'Increase' : 'Decrease'} ${label}`}
@@ -221,25 +229,74 @@ export function RollStepper({
         </Text>
         <Animated.View style={[StyleSheet.absoluteFill, figure]}>
           {roll.from !== roll.to ? (
-            <Animated.Text
+            <Figure
               key={`out-${roll.id}`}
-              numberOfLines={1}
-              style={[styles.figure, text, styles.tabular, outgoing]}
+              outgoing
+              id={roll.id}
+              dir={roll.dir}
+              t={t}
+              started={started}
+              style={[styles.figure, text, styles.tabular]}
             >
               {formatValue(roll.from)}
-            </Animated.Text>
+            </Figure>
           ) : null}
-          <Animated.Text
+          <Figure
             key={`in-${roll.id}`}
-            numberOfLines={1}
-            style={[styles.figure, text, styles.tabular, incoming]}
+            id={roll.id}
+            dir={roll.dir}
+            t={t}
+            started={started}
+            style={[styles.figure, text, styles.tabular]}
           >
             {formatValue(roll.to)}
-          </Animated.Text>
+          </Figure>
         </Animated.View>
       </View>
       {button(1)}
     </View>
+  );
+}
+
+/**
+ * One rolling figure. It is its own component, keyed per roll, so its animated style
+ * is created on mount: Reanimated gives a new view its first style from the hook's
+ * first updater, and one shared hook would hand every remount the stale end pose for
+ * a frame. Until the roll it belongs to starts, it holds that roll's start pose.
+ */
+function Figure({
+  id,
+  dir,
+  outgoing = false,
+  t,
+  started,
+  style,
+  children,
+}: {
+  id: number;
+  dir: number;
+  outgoing?: boolean;
+  t: SharedValue<number>;
+  started: SharedValue<number>;
+  style: StyleProp<TextStyle>;
+  children: string;
+}) {
+  const animated = useAnimatedStyle(() => {
+    const p = started.get() === id ? t.get() : 0;
+    return outgoing
+      ? {
+          opacity: 1 - p,
+          transform: [{ translateY: -dir * p * HEIGHT * 0.55 }, { scale: 1 - p * 0.2 }],
+        }
+      : {
+          opacity: p,
+          transform: [{ translateY: dir * (1 - p) * HEIGHT * 0.55 }, { scale: 0.8 + p * 0.2 }],
+        };
+  });
+  return (
+    <Animated.Text numberOfLines={1} style={[style, animated]}>
+      {children}
+    </Animated.Text>
   );
 }
 
