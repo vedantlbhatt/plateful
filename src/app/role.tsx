@@ -30,7 +30,7 @@ export default function RolePicker() {
         <ListRow icon="megaphone" title="Post leftovers" subtitle="For event organizers. Needs a @gatech.edu email." onPress={() => pick('organizer')} />
         <ListRow icon="fork.knife" title="Find free food" subtitle="For students. No account, no sign-up." onPress={() => pick('student')} />
       </Group>
-      <Footnote style={{ textAlign: 'center' }}>Plateful never asks for your location.</Footnote>
+      <Footnote style={{ textAlign: 'center' }}>Location is optional and only used while the app is open.</Footnote>
     </Screen>
   );
 }

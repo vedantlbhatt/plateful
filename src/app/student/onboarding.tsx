@@ -46,7 +46,7 @@ export default function StudentOnboarding() {
         </View>
         <Stack gap={3}>
           <Display>Know the moment food goes up</Display>
-          <Body muted>You'll only hear about your buildings and the ones next door. Plateful never asks for your location.</Body>
+          <Body muted>Food near your buildings pings you right away. Anything still left 3 minutes later pings everyone. For closer alerts, turn on Use my location in Settings.</Body>
         </Stack>
       </Screen>
     );
@@ -65,7 +65,7 @@ export default function StudentOnboarding() {
     >
       <Stack gap={3} style={{ marginTop: t.space[6] }}>
         <Display>Where do you spend your day?</Display>
-        <Body muted>Pick 2 or 3 buildings. You'll hear about food there and next door.</Body>
+        <Body muted>Pick 2 or 3 buildings. Food within a short walk of them pings you first.</Body>
       </Stack>
       <BuildingChecklist selected={picked} onChange={setPicked} max={3} />
     </Screen>

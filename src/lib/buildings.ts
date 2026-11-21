@@ -1,4 +1,5 @@
 import data from '../../config/buildings.json';
+import { distanceMeters } from './building-match';
 
 export type Building = {
   id: string;
@@ -50,11 +51,33 @@ export function buildingName(id: string | undefined | null, stored?: string | nu
   return stored?.trim() || (id && (byId.get(id)?.name ?? customById.get(id)?.name)) || id || 'Unknown building';
 }
 
-/** The picked buildings plus every building adjacent to one of them. */
-export function inRangeBuildings(picked: string[]): Set<string> {
-  const out = new Set(picked);
-  for (const id of picked) adjacency.get(id)?.forEach((n) => out.add(n));
-  return out;
+/** Same values as functions/src/recipients.ts. */
+export const ALERT_RADIUS_M = 600;
+export const WAVE2_DELAY_MIN = 3;
+export const LOCATION_MAX_AGE_MS = 2 * 60 * 60 * 1000;
+
+export type SharedLocation = { lat: number; lng: number; atMs: number } | null;
+
+function coordsOf(id: string): { lat: number; lng: number } | null {
+  const b = byId.get(id) ?? customById.get(id);
+  return b && typeof b.lat === 'number' && typeof b.lng === 'number' ? { lat: b.lat, lng: b.lng } : null;
+}
+
+/**
+ * Is a post in `building` close to this student (wave 1)? Mirrors nearness() in
+ * functions/src/recipients.ts: picked the building; picked one within the radius;
+ * or a recent shared location within the radius. Buildings without coordinates fall
+ * back to the bundled adjacency list.
+ */
+export function isNearBuilding(building: string, picked: string[], location: SharedLocation = null, nowMs = Date.now()): boolean {
+  if (picked.includes(building)) return true;
+  const at = coordsOf(building);
+  if (!at) return picked.some((id) => adjacency.get(building)?.has(id));
+  for (const id of picked) {
+    const c = coordsOf(id);
+    if (c && distanceMeters(c, at) <= ALERT_RADIUS_M) return true;
+  }
+  return Boolean(location && nowMs - location.atMs <= LOCATION_MAX_AGE_MS && distanceMeters(location, at) <= ALERT_RADIUS_M);
 }
 
 export const TAGS = [

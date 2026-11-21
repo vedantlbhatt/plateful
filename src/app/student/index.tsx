@@ -5,28 +5,40 @@ import { FlatList, Image, Pressable, Text, View } from 'react-native';
 import { EmptyState } from '@/components/kinetik/empty-state';
 import { Skeleton, SkeletonGroup } from '@/components/kinetik/skeleton-sweep';
 import { Card, Footnote, Headline, Icon, LiveDot, Row, Stack, useTheme } from '@/components/ui';
-import { alertText, buildingName, inRangeBuildings, placeLabel, tagLabel } from '@/lib/buildings';
+import { alertText, ALERT_RADIUS_M, buildingName, isNearBuilding, placeLabel, tagLabel, WAVE2_DELAY_MIN } from '@/lib/buildings';
 import { useBuildings } from '@/lib/customBuildings';
 import { db } from '@/lib/firebase';
 import { listenError, logEvent } from '@/lib/log';
 import { notifyLocally } from '@/lib/notifications';
 import { useSession } from '@/lib/session';
+import { refreshSharedLocation, sharedLocation } from '@/lib/studentLocation';
 import { sinceLabel } from '@/lib/time';
 import type { Post } from '@/lib/types';
 import { useNow } from '@/lib/useNow';
 
 export default function StudentFeed() {
   const t = useTheme();
-  const { profile } = useSession();
-  useBuildings(); // names for organizer-added buildings in the header
+  const { profile, updateProfile } = useSession();
+  const buildings = useBuildings(); // names and coordinates for organizer-added buildings
   const [posts, setPosts] = useState<Post[]>([]);
   const [loaded, setLoaded] = useState(false);
   const now = useNow(30000);
-  const range = useMemo(() => inRangeBuildings(profile?.buildings ?? []), [profile?.buildings]);
+  const location = sharedLocation(profile);
+  const isNear = useMemo(() => {
+    const picked = profile?.buildings ?? [];
+    return (building: string) => isNearBuilding(building, picked, location);
+    // buildings: custom-building coordinates arrive after the first render.
+  }, [profile?.buildings, location?.lat, location?.lng, location?.atMs, buildings]);
+
+  // "Use my location" is on: refresh the saved position when the feed opens.
+  useEffect(() => {
+    void refreshSharedLocation(profile, updateProfile);
+  }, [profile?.shareLocation]);
 
   // Refs so the snapshot listener sees current values without resubscribing.
-  const rangeRef = useRef(range);
-  rangeRef.current = range;
+  const isNearRef = useRef(isNear);
+  isNearRef.current = isNear;
+  const notified = useRef(new Set<string>());
   const localAlertsRef = useRef(false);
   localAlertsRef.current = Boolean(profile && !profile.pushToken && profile.alertsEnabled !== false);
 
@@ -37,14 +49,20 @@ export default function StudentFeed() {
       (snap) => {
         setPosts(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Post));
         setLoaded(true);
-        // No push token (Expo Go on Android, simulator): alert on-device while the app is running.
+        // No push token (Expo Go on Android, simulator): alert on-device while the app is running,
+        // in the same two waves as push. Nearby posts right away; the rest once the server
+        // marks wave 2 (3 minutes in, only if plates are left).
         if (!first && localAlertsRef.current) {
           snap.docChanges().forEach((ch) => {
             const p = { id: ch.doc.id, ...ch.doc.data() } as Post;
-            if (ch.type !== 'added' || !rangeRef.current.has(p.building)) return;
+            if (ch.type === 'removed' || notified.current.has(p.id)) return;
+            const near = isNearRef.current(p.building);
+            const wave = ch.type === 'added' && near ? 1 : p.wave2Status === 'sent' && !near ? 2 : null;
+            if (!wave) return;
+            notified.current.add(p.id);
             const body = alertText(p);
-            notifyLocally('Free food nearby', body, { type: 'post_alert', postId: p.id, channel: 'local' });
-            logEvent('alert_sent', { postId: p.id, metadata: { kind: 'new_post', channel: 'local', body } });
+            notifyLocally(wave === 1 ? 'Free food nearby' : 'Free food, still up for grabs', body, { type: 'post_alert', postId: p.id, channel: 'local', wave });
+            logEvent('alert_sent', { postId: p.id, metadata: { kind: wave === 1 ? 'new_post' : 'wave2', wave, channel: 'local', body } });
           });
         }
         first = false;
@@ -53,9 +71,10 @@ export default function StudentFeed() {
     );
   }, []);
 
+  // Every active post shows for everyone; nearby ones first, then newest.
   const visible = posts
-    .filter((p) => range.has(p.building) && p.expiresAt.toMillis() > now)
-    .sort((a, b) => (b.createdAt?.toMillis() ?? now) - (a.createdAt?.toMillis() ?? now));
+    .filter((p) => p.expiresAt.toMillis() > now)
+    .sort((a, b) => Number(isNear(b.building)) - Number(isNear(a.building)) || (b.createdAt?.toMillis() ?? now) - (a.createdAt?.toMillis() ?? now));
 
   return (
     <>
@@ -76,7 +95,8 @@ export default function StudentFeed() {
         keyExtractor={(p) => p.id}
         ListHeaderComponent={
           <Footnote style={{ marginBottom: t.space[2], marginLeft: t.space[1] }}>
-            {(profile?.buildings ?? []).map((id) => buildingName(id)).join(', ')} and next door
+            Pinged first within {ALERT_RADIUS_M} m of {(profile?.buildings ?? []).map((id) => buildingName(id)).join(', ')}
+            {location ? ' or where you are' : ''}. Everything else after {WAVE2_DELAY_MIN} min.
           </Footnote>
         }
         ListEmptyComponent={
@@ -91,13 +111,13 @@ export default function StudentFeed() {
             <FeedSkeleton />
           )
         }
-        renderItem={({ item }) => <PostCard post={item} now={now} />}
+        renderItem={({ item }) => <PostCard post={item} now={now} near={isNear(item.building)} />}
       />
     </>
   );
 }
 
-function PostCard({ post: p, now }: { post: Post; now: number }) {
+function PostCard({ post: p, now, near }: { post: Post; now: number; near: boolean }) {
   const t = useTheme();
   const gone = p.platesLeft <= 0;
   return (
@@ -109,7 +129,10 @@ function PostCard({ post: p, now }: { post: Post; now: number }) {
             <Stack gap={1} style={{ flex: 1 }}>
               <Row gap={2}>
                 {gone ? null : <LiveDot size={6} />}
-                <Footnote>served {sinceLabel(p.servedAt.toMillis(), now)}</Footnote>
+                <Footnote>
+                  served {sinceLabel(p.servedAt.toMillis(), now)}
+                  {near ? ' · nearby' : ''}
+                </Footnote>
               </Row>
               <Headline numberOfLines={2}>{p.food || 'Free food'}</Headline>
               <Footnote>{placeLabel(p.building, p.room, p.buildingName)}</Footnote>

@@ -8,6 +8,10 @@ export type UserProfile = {
   buildings: string[];
   pushToken: string | null;
   alertsEnabled?: boolean;
+  /** "Use my location" in Settings. Off by default; only a foreground position is ever read. */
+  shareLocation?: boolean;
+  /** Last foreground position while shareLocation is on (wave-1 alerts within the radius). */
+  location?: { lat: number; lng: number; at: Timestamp } | null;
   email?: string | null;
   createdAt?: Timestamp;
 };
@@ -39,6 +43,10 @@ export type Post = {
   platesThrownOut?: number | null;
   postTimeMs?: number;
   scheduleId?: string | null;
+  /** Set by the server: 1 after the nearby alerts, 2 once everyone else with alerts on was pinged. */
+  alertWave?: 1 | 2;
+  wave2At?: Timestamp | null;
+  wave2Status?: 'sending' | 'sent' | 'skipped_no_plates';
 };
 
 export type ClaimStatus = 'active' | 'released' | 'expired' | 'picked_up';

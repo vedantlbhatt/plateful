@@ -44,7 +44,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Plateful uses your location only when you tap \"Use my location\" while posting, to fill in the building you're in.",
+          "locationWhenInUsePermission": "Plateful uses your location only while the app is open: to fill in your building when you post, and, if you turn on Use my location, to ping you about food nearby.",
           "locationAlwaysAndWhenInUsePermission": false,
           "locationAlwaysPermission": false
         }
