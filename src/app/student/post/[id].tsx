@@ -135,7 +135,7 @@ export default function StudentPost() {
       <StatusButton status={claimStatus} onPress={claim} successLabel="Held for you" errorLabel="Try again">
         Claim a plate
       </StatusButton>
-      <Footnote style={{ textAlign: 'center' }}>We hold it for 8 minutes while you walk over.</Footnote>
+      <Footnote style={{ textAlign: 'center' }}>We hold it for 12 minutes while you walk over.</Footnote>
     </>
   ) : (
     <Button title={live ? 'No plates left right now' : 'This post is closed'} onPress={() => {}} disabled />
@@ -170,7 +170,7 @@ export default function StudentPost() {
       ) : null}
 
       <Card style={{ alignItems: 'center', paddingVertical: t.space[6] }}>
-        <Odometer value={post.platesLeft} style={{ fontSize: 72, lineHeight: 80, fontWeight: '700', letterSpacing: -2, color: post.platesLeft > 0 ? t.colors.text : t.colors.textSubtle }} />
+        <Odometer value={post.platesLeft} containerStyle={{ alignSelf: 'center' }} style={{ fontSize: 72, lineHeight: 80, fontWeight: '700', letterSpacing: -2, color: post.platesLeft > 0 ? t.colors.text : t.colors.textSubtle }} />
         <Footnote>{post.platesLeft === 1 ? 'plate left' : 'plates left'}</Footnote>
       </Card>
 

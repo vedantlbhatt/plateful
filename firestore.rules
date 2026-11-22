@@ -95,8 +95,8 @@ service cloud.firestore {
       allow update, delete: if isGtOrganizer() && resource.data.organizerId == request.auth.uid;
     }
 
-    // Feature flags. claimPlate reads webHoldSplit (share of web claims that get
-    // the 12-minute hold). Only the dashboard writes, and only these fields.
+    // Feature flags. webHoldSplit is left over from the ended web hold A/B test;
+    // nothing reads it now (every claim holds 12 minutes).
     match /config/flags {
       allow read: if isOps();
       allow create, update: if isOps()

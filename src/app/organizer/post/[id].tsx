@@ -112,7 +112,7 @@ export default function OrganizerPost() {
         <Row style={{ justifyContent: 'space-between' }}>
           <RoundButton icon="minus" label="One fewer plate" onPress={() => bump(-1)} disabled={!live || shown <= 0} />
           <View style={{ alignItems: 'center' }}>
-            <Odometer value={shown} style={{ fontSize: 64, lineHeight: 72, fontWeight: '700', letterSpacing: -2, color: t.colors.text }} />
+            <Odometer value={shown} containerStyle={{ alignSelf: 'center' }} style={{ fontSize: 64, lineHeight: 72, fontWeight: '700', letterSpacing: -2, color: t.colors.text }} />
             <Footnote>plates left</Footnote>
           </View>
           <RoundButton icon="plus" label="One more plate" onPress={() => bump(1)} disabled={!live} />

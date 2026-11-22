@@ -67,6 +67,6 @@ export type Claim = {
   holdVariant?: string;
 };
 
-export const CLAIM_HOLD_MS = 8 * 60 * 1000;
+export const CLAIM_HOLD_MS = 12 * 60 * 1000;
 export const POST_TTL_MS = 4 * 60 * 60 * 1000;
 export const REMINDER_LEAD_MS = 10 * 60 * 1000;

@@ -100,26 +100,10 @@ test('next student prefers the exact building, skips claimants and token-less us
   assert.equal(pickNextStudent([s('a', ['coc'], 1)], 'klaus', new Set(['a'])), null);
 });
 
-test('app claims hold 8 min; web claims split between 8 and 12 (A/B)', async () => {
+test('every claim holds 12 min, app and web alike', async () => {
   const { pickHold } = await import('./claims');
-  assert.deepEqual(pickHold('app', () => 0.9), { minutes: 8, variant: 'app_8' });
-  assert.deepEqual(pickHold('web', () => 0.1), { minutes: 8, variant: 'web_A_8' });
-  assert.deepEqual(pickHold('web', () => 0.9), { minutes: 12, variant: 'web_B_12' });
-});
-
-test('web hold split comes from config/flags: 1 = all 12 min, 0 = all 8 min, bad values = 50/50', async () => {
-  const { pickHold, normalizeSplit } = await import('./claims');
-  assert.equal(pickHold('web', () => 0.01, 1).minutes, 12);
-  assert.equal(pickHold('web', () => 0.99, 0).minutes, 8);
-  assert.equal(pickHold('web', () => 0.6, 0.5).minutes, 12);
-  assert.equal(pickHold('web', () => 0.4, 0.5).minutes, 8);
-  assert.equal(pickHold('web', () => 0.1, 0.8).minutes, 8);
-  assert.equal(pickHold('web', () => 0.3, 0.8).minutes, 12);
-  assert.equal(pickHold('app', () => 0.99, 1).minutes, 8);
-  assert.equal(normalizeSplit(undefined), 0.5);
-  assert.equal(normalizeSplit('1'), 0.5);
-  assert.equal(normalizeSplit(1.5), 0.5);
-  assert.equal(normalizeSplit(0), 0);
+  assert.deepEqual(pickHold('app'), { minutes: 12, variant: 'app_12' });
+  assert.deepEqual(pickHold('web'), { minutes: 12, variant: 'web_12' });
 });
 
 test('GroupMe messages carry the alert text and a claim link', async () => {

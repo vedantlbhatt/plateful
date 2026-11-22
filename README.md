@@ -66,7 +66,7 @@ Set `EXPO_PUBLIC_EMULATOR_HOST` to your Mac's LAN IP (`127.0.0.1` for the iOS si
   is someone who picked that exact building before a neighbour, earliest sign-up first, and never
   the same student twice for one post.
 - **Expiry.** The client expires a hold when its countdown hits 0. `sweepClaimsAndPosts` (every
-  minute) is the backstop: it expires 8-minute holds and closes posts 4 h after `servedAt`.
+  minute) is the backstop: it expires 12-minute holds and closes posts 4 h after `servedAt`.
 - **Auto-close.** `onPostUpdated` closes a post once `platesLeft == 0` and no holds remain, and
   logs `post_closed` for every close.
 - **Reminders.** "Add an event" stores `eventSchedules`; `sendEventReminders` (every minute) pushes
@@ -82,8 +82,8 @@ Set `EXPO_PUBLIC_EMULATOR_HOST` to your Mac's LAN IP (`127.0.0.1` for the iOS si
   (Firebase anonymous auth). Claim, live countdown, release, "I picked it up", and the
   follow-up questions. It calls the same `claimPlate` / `resolveClaim` functions as the app,
   so the app and the web can never both get the last plate.
-- **Claim source + A/B:** every claim saves `source` (`app` or `web`). App claims hold 8 min;
-  web claims are randomly held 8 or 12 min (`holdVariant`: `web_A_8` / `web_B_12`).
+- **Claim source + A/B:** every claim saves `source` (`app` or `web`). Every claim holds 12 min
+  (`holdVariant`: `app_12` / `web_12`). The earlier web A/B test (`web_A_8` / `web_B_12`) ended at 12.
 - **New events:** `groupme_posted`, `groupme_closed_posted`, `link_opened`, `claim_sold_out`,
   `claim_conflict`, `renotify_sent` (re-alert to the next student when a claim is released or
   expires), `get_app_tapped`. The CSV export has matching columns.
@@ -133,8 +133,8 @@ A separate React + Vite web app, deployed as its own Firebase Hosting site (targ
 Only team accounts with the custom claim `role: 'ops'` can sign in, and the Firestore rules let them
 read `posts`, `claims`, `events` and organizer `users`. The one thing they can write is
 `config/flags`. Views: funnel by channel, food saved per event, organizer activity, and the web
-hold A/B switch. The switch writes `config/flags.webHoldSplit` (share of web claims that get
-12 minutes), and `pickHold` in `functions/src/claims.ts` reads it on every web claim.
+results of the ended web hold A/B test. Every claim now holds 12 minutes, so
+`config/flags.webHoldSplit` is no longer read.
 
 - Grant access: `node functions/scripts/grant-ops.mjs teammate@gatech.edu` (`--revoke` to remove).
 - Local: `firebase emulators:start --project demo-plateful --only auth,firestore,functions,hosting`, then open

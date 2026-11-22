@@ -1,6 +1,6 @@
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { APP_HOLD_MIN, buildingName, WEB_HOLD_A_MIN, WEB_HOLD_B_MIN } from './config';
+import { buildingName, HOLD_MIN } from './config';
 import { logEvents } from './log';
 
 export type ClaimAction = 'release' | 'pickup' | 'expire';
@@ -14,41 +14,12 @@ const STATUS_FOR: Record<ClaimAction, string> = {
 export type ClaimSource = 'app' | 'web';
 
 /**
- * Share of web claims that get the 12-minute hold (variant B), from 0 to 1.
- * The operations dashboard writes it to config/flags.webHoldSplit; 0.5 is a
- * 50/50 A/B test, 1 gives every web claim 12 minutes, 0 gives every one 8.
- * A missing or invalid value falls back to 50/50.
+ * Hold time for a new claim: 12 minutes for everyone. Alerts now reach
+ * students anywhere on campus after 3 minutes, and the web A/B test favoured
+ * 12, so app and web claims match. The variant records the source and length.
  */
-export const DEFAULT_WEB_HOLD_SPLIT = 0.5;
-
-export function normalizeSplit(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1 ? value : DEFAULT_WEB_HOLD_SPLIT;
-}
-
-export async function readWebHoldSplit(): Promise<number> {
-  try {
-    const snap = await getFirestore().doc('config/flags').get();
-    return normalizeSplit(snap.get('webHoldSplit'));
-  } catch {
-    return DEFAULT_WEB_HOLD_SPLIT;
-  }
-}
-
-/**
- * Hold time for a new claim. App students picked a nearby building, so they
- * keep 8 minutes. Web claims come from the GroupMe link, where students can be
- * anywhere on campus, so they get 12 minutes with probability `split` and
- * 8 minutes otherwise (the A/B test the dashboard controls).
- */
-export function pickHold(
-  source: ClaimSource,
-  rand: () => number = Math.random,
-  split: number = DEFAULT_WEB_HOLD_SPLIT,
-): { minutes: number; variant: string } {
-  if (source === 'app') return { minutes: APP_HOLD_MIN, variant: 'app_8' };
-  return rand() < 1 - normalizeSplit(split)
-    ? { minutes: WEB_HOLD_A_MIN, variant: 'web_A_8' }
-    : { minutes: WEB_HOLD_B_MIN, variant: 'web_B_12' };
+export function pickHold(source: ClaimSource): { minutes: number; variant: string } {
+  return { minutes: HOLD_MIN, variant: `${source}_${HOLD_MIN}` };
 }
 
 /**
@@ -65,7 +36,7 @@ export async function claimPlate(
 ): Promise<{ claimId: string; expiresAt: number; holdMinutes: number }> {
   const db = getFirestore();
   const postRef = db.doc(`posts/${postId}`);
-  const hold = pickHold(source, Math.random, source === 'web' ? await readWebHoldSplit() : DEFAULT_WEB_HOLD_SPLIT);
+  const hold = pickHold(source);
   let attempts = 0;
   let sawPlates = false;
   try {
