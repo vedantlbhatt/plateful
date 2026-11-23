@@ -9,6 +9,7 @@ import { useToast } from '@/components/kinetik/toast-stack';
 import { Body, Button, Card, Display, Footnote, Headline, LiveDot, Loading, Row, Screen, Stack, useTheme } from '@/components/ui';
 import { claimPlate, resolveClaim } from '@/lib/api';
 import { placeLabel, tagLabel } from '@/lib/buildings';
+import { sharePost } from '@/lib/share';
 import { db } from '@/lib/firebase';
 import { listenError } from '@/lib/log';
 import { useSession } from '@/lib/session';
@@ -173,6 +174,10 @@ export default function StudentPost() {
         <Odometer value={post.platesLeft} containerStyle={{ alignSelf: 'center' }} style={{ fontSize: 72, lineHeight: 80, fontWeight: '700', letterSpacing: -2, color: post.platesLeft > 0 ? t.colors.text : t.colors.textSubtle }} />
         <Footnote>{post.platesLeft === 1 ? 'plate left' : 'plates left'}</Footnote>
       </Card>
+
+      {live ? (
+        <Button title="Share link" variant="secondary" size="md" icon="square.and.arrow.up" onPress={() => void sharePost(post)} accessibilityHint="Send this post to another group chat" />
+      ) : null}
 
       {active ? (
         <Card>

@@ -98,6 +98,9 @@ Local: `npm run emulators` serves the web page at http://127.0.0.1:5002/c/<postI
 To test the bot without posting to the real group, put `GROUPME_API_URL=<a local test server>` in
 `functions/.env.local`.
 
+Students and organizers can forward any live post with **Share link** on the post screen. It
+opens the share sheet (Messages, GroupMe, Copy, ...) with the same text as the bot post.
+
 ## Testing data
 
 Every action writes a row to `events` (`post_screen_opened`, `post_created` + `post_time_ms`,

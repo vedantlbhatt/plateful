@@ -148,6 +148,7 @@ const ANDROID: Record<string, string> = {
   xmark: 'close',
   tray: 'inbox',
   'location.fill': 'my_location',
+  'square.and.arrow.up': 'share',
 };
 
 export function Icon({ name, size = 20, color, weight = 'medium' }: { name: SFSymbol; size?: number; color?: string; weight?: 'regular' | 'medium' | 'semibold' | 'bold' }) {

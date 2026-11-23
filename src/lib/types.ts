@@ -47,6 +47,8 @@ export type Post = {
   alertWave?: 1 | 2;
   wave2At?: Timestamp | null;
   wave2Status?: 'sending' | 'sent' | 'skipped_no_plates';
+  /** No-app claim link, set by the server when the post goes live. */
+  claimLink?: string;
 };
 
 export type ClaimStatus = 'active' | 'released' | 'expired' | 'picked_up';

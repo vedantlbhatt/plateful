@@ -8,6 +8,7 @@ import { TwoStepButton } from '@/components/kinetik/two-step-button';
 import { Banner, Button, Card, Display, Footnote, LiveDot, Loading, Row, RoundButton, Screen, Stack, useTheme } from '@/components/ui';
 import { closeFoodGone, editPlates, leaveInRoom } from '@/lib/api';
 import { placeLabel, tagLabel } from '@/lib/buildings';
+import { sharePost } from '@/lib/share';
 import { db } from '@/lib/firebase';
 import { closeLabel } from '@/lib/labels';
 import { listenError } from '@/lib/log';
@@ -124,6 +125,10 @@ export default function OrganizerPost() {
           <Stat n={post.platesStart} label="posted" />
         </Row>
       </Card>
+
+      {live ? (
+        <Button title="Share link" variant="secondary" size="md" icon="square.and.arrow.up" onPress={() => void sharePost(post)} accessibilityHint="Send this post to another group chat" />
+      ) : null}
     </Screen>
   );
 }
