@@ -79,7 +79,7 @@ export default function PostLeftovers() {
   return (
     <Screen
       footer={
-        <StatusButton status={status} onPress={post} disabled={!building} successLabel="Live" errorLabel="Try again">
+        <StatusButton status={status} onPress={post} fill disabled={!building} successLabel="Live" errorLabel="Try again">
           {`Post ${plates} ${plates === 1 ? 'plate' : 'plates'}`}
         </StatusButton>
       }

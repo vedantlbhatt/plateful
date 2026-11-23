@@ -41,6 +41,8 @@ export type StatusButtonProps = {
   /** Haptics on success and error. Defaults to true. */
   haptics?: boolean;
   disabled?: boolean;
+  /** Span the full width of its container (it still folds into a circle while loading). Defaults to false. */
+  fill?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -68,6 +70,7 @@ export function StatusButton({
   errorLabel = 'Try again',
   haptics = true,
   disabled = false,
+  fill = false,
   style,
 }: StatusButtonProps) {
   const { colors, font } = useKinetikTheme();
@@ -80,6 +83,11 @@ export function StatusButton({
     const w = Math.ceil(e.nativeEvent.layout.width);
     setWidths((s) => (s[key] === w ? s : { ...s, [key]: w }));
   };
+  // With `fill`, the open width is the slot's own width.
+  const [slotWidth, setSlotWidth] = useState(0);
+  const onSlotLayout = fill
+    ? (e: LayoutChangeEvent) => setSlotWidth(Math.floor(e.nativeEvent.layout.width))
+    : undefined;
 
   const width = useSharedValue(0);
   const success = useSharedValue(0);
@@ -93,7 +101,9 @@ export function StatusButton({
   const target =
     status === 'loading'
       ? HEIGHT
-      : status === 'success'
+      : fill
+        ? slotWidth
+        : status === 'success'
         ? widths.success
         : status === 'error'
           ? widths.error
@@ -202,7 +212,7 @@ export function StatusButton({
           : children;
 
   return (
-    <View style={[styles.slot, style]}>
+    <View style={[styles.slot, fill && styles.fill, style]} onLayout={onSlotLayout}>
       {/* Off-screen copies that measure each label's natural width. */}
       <View
         style={styles.measure}
@@ -308,6 +318,7 @@ export function StatusButton({
 
 const styles = StyleSheet.create({
   slot: { height: HEIGHT, alignSelf: 'flex-start', alignItems: 'center' },
+  fill: { alignSelf: 'stretch' },
   button: {
     height: HEIGHT,
     minWidth: HEIGHT,

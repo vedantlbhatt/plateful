@@ -132,7 +132,7 @@ export default function StudentPost() {
     </>
   ) : live && post.platesLeft > 0 ? (
     <>
-      <StatusButton status={claimStatus} onPress={claim} successLabel="Held for you" errorLabel="Try again">
+      <StatusButton status={claimStatus} onPress={claim} fill successLabel="Held for you" errorLabel="Try again">
         Claim a plate
       </StatusButton>
       <Footnote style={{ textAlign: 'center' }}>We hold it for 12 minutes while you walk over.</Footnote>
