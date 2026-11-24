@@ -2,7 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { router, Stack as RouterStack } from 'expo-router';
 import { collection, deleteDoc, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, Switch, Text, View } from 'react-native';
 import { EmptyState } from '@/components/kinetik/empty-state';
 import { Banner, Button, Card, Footnote, Group, Headline, Icon, ListRow, LiveDot, Row, Screen, Stack, useTheme } from '@/components/ui';
 import { placeLabel } from '@/lib/buildings';
@@ -163,6 +163,29 @@ export default function OrganizerHome() {
           ))}
         </Group>
       ) : null}
+
+      <Group
+        label="Settings"
+        footer={
+          profile?.groupmeTestMode
+            ? 'Test mode is on. New posts go to the test GroupMe only, never the real Free Food group.'
+            : 'Test mode is off. New posts go to the real Free Food GroupMe.'
+        }
+      >
+        <ListRow
+          icon="testtube.2"
+          title="Test mode"
+          subtitle="Post to the test GroupMe"
+          accessory={
+            <Switch
+              value={profile?.groupmeTestMode === true}
+              onValueChange={(on) => updateProfile({ groupmeTestMode: on })}
+              trackColor={{ true: t.colors.azure }}
+              accessibilityLabel="Test mode"
+            />
+          }
+        />
+      </Group>
 
       {empty ? (
         <EmptyState

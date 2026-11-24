@@ -13,6 +13,8 @@ export type UserProfile = {
   /** Last foreground position while shareLocation is on (wave-1 alerts within the radius). */
   location?: { lat: number; lng: number; at: Timestamp } | null;
   email?: string | null;
+  /** Organizer Settings > Test mode. On: new posts go to the test GroupMe, never the real one. */
+  groupmeTestMode?: boolean;
   createdAt?: Timestamp;
 };
 
@@ -49,6 +51,10 @@ export type Post = {
   wave2Status?: 'sending' | 'sent' | 'skipped_no_plates';
   /** No-app claim link, set by the server when the post goes live. */
   claimLink?: string;
+  /** Posted with Test mode on: the server sends it to the test GroupMe only. */
+  testMode?: boolean;
+  /** Set by the server once the GroupMe bot post went through. */
+  groupmePosted?: boolean;
 };
 
 export type ClaimStatus = 'active' | 'released' | 'expired' | 'picked_up';

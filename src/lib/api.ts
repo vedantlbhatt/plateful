@@ -26,6 +26,8 @@ export type NewPost = {
   tags: string[];
   photoUri: string | null;
   scheduleId?: string | null;
+  /** Organizer's Test mode: GroupMe gets this post in the test group only. */
+  testMode?: boolean;
 };
 
 /**
@@ -57,6 +59,7 @@ export async function createPost(input: NewPost, screenOpenedAt: number): Promis
     platesThrownOut: null,
     scheduleId: input.scheduleId || null,
     hasPhoto: Boolean(input.photoUri),
+    testMode: input.testMode === true,
   });
   const postTimeMs = Date.now() - screenOpenedAt;
   logEvent('post_created', {

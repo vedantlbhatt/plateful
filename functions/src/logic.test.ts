@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { alertBody, alertBuildings, buildingName, bundledCoords } from './config';
 import { ALERT_RADIUS_M, LOCATION_MAX_AGE_MS, nearness, pickNextStudent, splitWaves, type Student } from './recipients';
 import { sendExpoPush } from './push';
+import { pickBotId } from './groupme';
 
 test('alert text matches "[Food], [Building room], [N] plates left, [tags]"', () => {
   assert.equal(
@@ -120,4 +121,10 @@ test('GroupMe messages carry the alert text and a claim link', async () => {
 test('posting to GroupMe is skipped when no bot id is set', async () => {
   const { postToGroupMe } = await import('./groupme');
   assert.deepEqual(await postToGroupMe('', 'hi'), { ok: false, skipped: true, error: 'GROUPME_BOT_ID not set' });
+});
+
+test('test mode routes to the test bot only, never the real one', () => {
+  assert.equal(pickBotId(false, 'real', 'test'), 'real');
+  assert.equal(pickBotId(true, 'real', 'test'), 'test');
+  assert.equal(pickBotId(true, 'real', ''), '', 'no test bot: skip, do not fall back to real');
 });

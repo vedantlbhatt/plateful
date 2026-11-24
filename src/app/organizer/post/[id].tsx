@@ -41,7 +41,7 @@ export default function OrganizerPost() {
   // editPlates' increment lands in this snapshot right away, so no local optimistic count.
   const shown = Math.max(0, post.platesLeft);
   const alertsSent = (post as Post & { alertsSent?: number }).alertsSent;
-  const onGroupMe = (post as Post & { groupmePosted?: boolean }).groupmePosted ? ' \u00b7 posted to GroupMe' : '';
+  const onGroupMe = post.groupmePosted ? (post.testMode ? ' \u00b7 posted to test GroupMe' : ' \u00b7 posted to GroupMe') : '';
 
   const bump = (delta: number) => {
     editPlates(post.id, delta).catch((e) =>

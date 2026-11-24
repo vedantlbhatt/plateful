@@ -95,8 +95,21 @@ Setup:
 3. `firebase deploy --only functions,hosting`.
 
 Local: `npm run emulators` serves the web page at http://127.0.0.1:5002/c/<postId>.
-To test the bot without posting to the real group, put `GROUPME_API_URL=<a local test server>` in
-`functions/.env.local`.
+**Test mode.** Organizers can turn on Test mode (Settings on the organizer home). Posts made
+with it on carry `testMode: true` and the server sends them only through `GROUPME_TEST_BOT_ID`
+(a bot in a separate test group). If that is empty, test-mode posts skip GroupMe; they never
+fall back to the real bot.
+
+To test locally without touching GroupMe, point the bot at a local test server. Put these in
+`functions/.env.local`:
+
+```
+GROUPME_BOT_ID=<local bot id>
+GROUPME_TEST_BOT_ID=<local test bot id>
+GROUPME_API_URL=<a local test server>
+```
+
+Each post then shows up in the chat it was routed to, and nothing reaches GroupMe.
 
 Students and organizers can forward any live post with **Share link** on the post screen. It
 opens the share sheet (Messages, GroupMe, Copy, ...) with the same text as the bot post.

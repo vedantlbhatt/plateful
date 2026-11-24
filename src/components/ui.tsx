@@ -130,6 +130,7 @@ export const Overline = makeText((t) => ({ fontSize: 13, lineHeight: 18, fontWei
 
 /** SF Symbol name to Material Symbol name, for the icons this app uses. */
 const ANDROID: Record<string, string> = {
+  'testtube.2': 'science',
   'fork.knife': 'restaurant',
   megaphone: 'campaign',
   'graduationcap.fill': 'school',

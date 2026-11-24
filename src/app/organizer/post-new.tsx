@@ -12,12 +12,14 @@ import { createPost } from '@/lib/api';
 import { buildingName, TAGS } from '@/lib/buildings';
 import { useBuildings } from '@/lib/customBuildings';
 import { logEvent } from '@/lib/log';
+import { useSession } from '@/lib/session';
 
 const LAST_PLACE_KEY = 'plateful.lastPlace';
 const TAG_OPTIONS = TAGS.map((tag) => ({ value: tag.id, label: tag.label }));
 
 export default function PostLeftovers() {
   const t = useTheme();
+  const { profile } = useSession();
   const params = useLocalSearchParams<{ building?: string; buildingName?: string; room?: string; scheduleId?: string }>();
   useBuildings(); // loads organizer-added names so a prefilled custom slug shows its name
   // The post timer starts at the first render of this screen.
@@ -64,7 +66,7 @@ export default function PostLeftovers() {
     try {
       const name = buildingName(building, placeName);
       const { postId } = await createPost(
-        { food, building, buildingName: name, room, platesStart: plates, servedAt, tags, photoUri, scheduleId: params.scheduleId || null },
+        { food, building, buildingName: name, room, platesStart: plates, servedAt, tags, photoUri, scheduleId: params.scheduleId || null, testMode: profile?.groupmeTestMode === true },
         openedAt,
       );
       AsyncStorage.setItem(LAST_PLACE_KEY, JSON.stringify({ building, buildingName: name, room })).catch(() => {});
@@ -84,6 +86,7 @@ export default function PostLeftovers() {
         </StatusButton>
       }
     >
+      {profile?.groupmeTestMode ? <Banner>Test mode is on: this post goes to the test GroupMe, not the real group.</Banner> : null}
       {params.scheduleId ? <Banner>Filled in from your event. Check the count and post.</Banner> : null}
 
       <Stack gap={2}>

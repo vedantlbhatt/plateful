@@ -34,7 +34,8 @@ service cloud.firestore {
         && request.resource.data.platesLeft == request.resource.data.platesStart
         && request.resource.data.activeClaims == 0
         && request.resource.data.pickups == 0
-        && (!('buildingName' in request.resource.data) || request.resource.data.buildingName is string);
+        && (!('buildingName' in request.resource.data) || request.resource.data.buildingName is string)
+        && (!('testMode' in request.resource.data) || request.resource.data.testMode is bool);
       // Claim counters (activeClaims, pickups) are server-only, via the claim callables.
       allow update: if isGtOrganizer()
         && resource.data.organizerId == request.auth.uid

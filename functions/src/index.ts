@@ -7,7 +7,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { claimPlate as claimPlateTx, resolveClaim as resolveClaimTx, type ClaimAction, type ClaimSource } from './claims';
 import { alertBody, buildingName, REGION } from './config';
-import { claimUrl, closedMessage, newPostMessage, postToGroupMe } from './groupme';
+import { claimUrl, closedMessage, newPostMessage, pickBotId, postToGroupMe } from './groupme';
 import { logEvents, type EventRow } from './log';
 import { sendExpoPush, type PushOptions } from './push';
 import { loadStudents, pickNextStudent } from './recipients';
@@ -18,6 +18,8 @@ setGlobalOptions({ region: REGION, maxInstances: 10 });
 
 // Set in functions/.env (see .env.example). Empty bot id = GroupMe posting off.
 const GROUPME_BOT_ID = defineString('GROUPME_BOT_ID', { default: '' });
+// Bot in the test GroupMe. Posts made with the organizer's Test mode on go only here.
+const GROUPME_TEST_BOT_ID = defineString('GROUPME_TEST_BOT_ID', { default: '' });
 const WEB_BASE_URL = defineString('WEB_BASE_URL', { default: '' });
 // Only for local testing against a local GroupMe test server.
 const GROUPME_API_URL = defineString('GROUPME_API_URL', { default: '' });
@@ -25,7 +27,8 @@ const GROUPME_API_URL = defineString('GROUPME_API_URL', { default: '' });
 const PUSH_DISABLED = defineString('PUSH_DISABLED', { default: '' });
 const PUSH_API_URL = defineString('PUSH_API_URL', { default: '' });
 const pushOpts = (): PushOptions => ({ disabled: PUSH_DISABLED.value() === 'true', url: PUSH_API_URL.value() || undefined });
-const groupme = (text: string) => postToGroupMe(GROUPME_BOT_ID.value(), text, GROUPME_API_URL.value() || undefined);
+const groupme = (text: string, testMode: boolean) =>
+  postToGroupMe(pickBotId(testMode, GROUPME_BOT_ID.value(), GROUPME_TEST_BOT_ID.value()), text, GROUPME_API_URL.value() || undefined);
 const webBase = () => WEB_BASE_URL.value() || `https://${process.env.GCLOUD_PROJECT}.web.app`;
 
 const db = () => getFirestore();
@@ -44,10 +47,11 @@ export const onPostCreated = onDocumentCreated('posts/{postId}', async (event) =
 
   // Cross-post to the Free Food GroupMe with a web claim link (no install needed).
   const link = claimUrl(webBase(), postId);
-  const gm = await groupme(newPostMessage(post as any, link));
+  const testMode = post.testMode === true;
+  const gm = await groupme(newPostMessage(post as any, link), testMode);
   await event.data!.ref.update({ groupmePosted: gm.ok, claimLink: link });
   await logEvents([
-    { type: 'groupme_posted', postId, userId: post.organizerId, metadata: { ok: gm.ok, skipped: gm.skipped ?? false, status: gm.status ?? null, error: gm.error ?? null, link } },
+    { type: 'groupme_posted', postId, userId: post.organizerId, metadata: { ok: gm.ok, skipped: gm.skipped ?? false, status: gm.status ?? null, error: gm.error ?? null, link, testMode } },
   ]);
 });
 
@@ -77,7 +81,7 @@ export const onPostUpdated = onDocumentUpdated('posts/{postId}', async (event) =
       },
     ]);
     if (after.groupmePosted) {
-      const gm = await groupme(closedMessage(after as any));
+      const gm = await groupme(closedMessage(after as any), after.testMode === true);
       await logEvents([{ type: 'groupme_closed_posted', postId, userId: after.organizerId, metadata: { ok: gm.ok, error: gm.error ?? null } }]);
     }
     return;
