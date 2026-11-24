@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { dateLabel, ms, mins, pct, postLabel, type Live, type Post } from '../data';
+import { EventDetail } from './EventDetail';
 import { Tile } from './Funnel';
 
 function collected(p: Post): { text: string; plates: number | null } {
@@ -8,12 +10,13 @@ function collected(p: Post): { text: string; plates: number | null } {
 }
 
 const closeLabel: Record<string, string> = {
-  food_gone: 'organizer closed',
-  no_plates_left: 'all claimed',
+  food_gone: 'Food finished (organizer closed)',
+  no_plates_left: 'Food finished (all claimed)',
   food_safety_4h: '4-hour limit',
 };
 
 export function Events({ live }: { live: Live }) {
+  const [openId, setOpenId] = useState<string | null>(null);
   const posts = [...live.posts].sort((a, b) => (ms(b.createdAt) ?? 0) - (ms(a.createdAt) ?? 0));
   const wrapped = posts.filter((p) => p.status === 'closed' && p.platesThrownOut != null);
   const platesWrapped = wrapped.reduce((n, p) => n + p.platesStart, 0);
@@ -22,6 +25,7 @@ export function Events({ live }: { live: Live }) {
   const avgClose = closeTimes.length ? closeTimes.reduce((a, b) => a + b, 0) / closeTimes.length : null;
   const totalPlates = posts.reduce((n, p) => n + p.platesStart, 0);
   const totalPickups = posts.reduce((n, p) => n + (p.pickups ?? 0), 0);
+  const openPost = openId ? posts.find((p) => p.id === openId) ?? null : null;
 
   return (
     <section>
@@ -47,7 +51,11 @@ export function Events({ live }: { live: Live }) {
               return (
                 <tr key={p.id}>
                   <td>{dateLabel(p.createdAt)}</td>
-                  <td>{postLabel(p)}</td>
+                  <td>
+                    <button className="row-link" onClick={() => setOpenId(p.id)} title="Show photo and details">
+                      {postLabel(p)}
+                    </button>
+                  </td>
                   <td className="num">{p.platesStart}</td>
                   <td className="num">{p.pickups ?? 0}</td>
                   <td className="num">{p.platesThrownOut ?? '–'}</td>
@@ -69,8 +77,9 @@ export function Events({ live }: { live: Live }) {
             </tfoot>
           ) : null}
         </table>
-        <p className="foot">Collected = (plates − thrown out) / plates, from the organizer's wrap-up screen. Post to close = time from posting until the post closed.</p>
+        <p className="foot">Click an event to see its photo and details. Collected = (plates − thrown out) / plates, from the organizer's wrap-up screen. Post to close = time from posting until the post closed.</p>
       </div>
+      {openPost ? <EventDetail post={openPost} live={live} onClose={() => setOpenId(null)} /> : null}
     </section>
   );
 }
