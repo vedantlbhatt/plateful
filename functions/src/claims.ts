@@ -1,6 +1,7 @@
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { buildingName, HOLD_MIN } from './config';
+import { ID_PREFIX, seqId } from './ids';
 import { logEvents } from './log';
 
 export type ClaimAction = 'release' | 'pickup' | 'expire';
@@ -58,10 +59,15 @@ export async function claimPlate(
       );
       if (!existing.empty) throw new HttpsError('already-exists', 'You already have a plate held here.');
 
+      // Sequential claim id (c001, c002…): read and bump counters/claims in this transaction.
+      const counterRef = db.doc('counters/claims');
+      const n = (((await tx.get(counterRef)).get('last') as number | undefined) ?? 0) + 1;
+      const claimRef = db.doc(`claims/${seqId(ID_PREFIX.claims, n)}`);
+
       const now = Timestamp.now();
       const expiresAt = Timestamp.fromMillis(now.toMillis() + hold.minutes * 60 * 1000);
-      const claimRef = db.collection('claims').doc();
-      tx.set(claimRef, {
+      tx.set(counterRef, { last: n }, { merge: true });
+      tx.create(claimRef, {
         postId,
         studentId: uid,
         status: 'active',

@@ -96,6 +96,23 @@ service cloud.firestore {
       allow update, delete: if isGtOrganizer() && resource.data.organizerId == request.auth.uid;
     }
 
+    // Sequential ids (p001, e001, s001…). The app and web page read `last` and bump it
+    // by exactly one in the same transaction that creates <collection>/<prefix><last+1>.
+    // counters/claims is written only by claimPlate (Admin SDK), so it has no rule.
+    function bumpsByOne() {
+      return request.resource.data.keys().hasOnly(['last'])
+        && request.resource.data.last is int
+        && (resource == null ? request.resource.data.last == 1
+                             : request.resource.data.last == resource.data.last + 1);
+    }
+    match /counters/{name} {
+      allow read: if (name == 'events' && signedIn())
+        || (name in ['posts', 'eventSchedules'] && isGtOrganizer());
+      allow create, update: if bumpsByOne()
+        && ((name == 'events' && signedIn())
+            || (name in ['posts', 'eventSchedules'] && isGtOrganizer()));
+    }
+
     // Feature flags. webHoldSplit is left over from the ended web hold A/B test;
     // nothing reads it now (every claim holds 12 minutes).
     match /config/flags {

@@ -128,3 +128,12 @@ test('test mode routes to the test bot only, never the real one', () => {
   assert.equal(pickBotId(true, 'real', 'test'), 'test');
   assert.equal(pickBotId(true, 'real', ''), '', 'no test bot: skip, do not fall back to real');
 });
+
+test('sequential ids are zero-padded to 3 digits and grow past 999', async () => {
+  const { seqId, ID_PREFIX } = await import('./ids');
+  assert.equal(seqId(ID_PREFIX.claims, 1), 'c001');
+  assert.equal(seqId(ID_PREFIX.posts, 12), 'p012');
+  assert.equal(seqId(ID_PREFIX.events, 688), 'e688');
+  assert.equal(seqId(ID_PREFIX.eventSchedules, 1000), 's1000');
+  assert.throws(() => seqId('c', 0));
+});

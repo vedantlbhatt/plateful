@@ -3,13 +3,13 @@ import {
   runTransaction,
   serverTimestamp,
   setDoc,
-  collection,
   Timestamp,
   updateDoc,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { auth, db, functions, storage } from './firebase';
+import { createWithSeqId } from './ids';
 import { logEvent } from './log';
 import { POST_TTL_MS } from './types';
 
@@ -30,8 +30,8 @@ export type NewPost = {
  */
 export async function createPost(input: NewPost, screenOpenedAt: number): Promise<{ postId: string; postTimeMs: number }> {
   const uid = auth.currentUser!.uid;
-  const postRef = doc(collection(db, 'posts'));
-  await setDoc(postRef, {
+  // Sequential post id (p001, p002…): counters/posts is bumped in the same transaction.
+  const postRef = await createWithSeqId('posts', {
     organizerId: uid,
     food: input.food.trim(),
     building: input.building,

@@ -1,11 +1,12 @@
-import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
-import { auth, db } from './firebase';
+import { serverTimestamp } from 'firebase/firestore';
+import { auth } from './firebase';
+import { createWithSeqId } from './ids';
 
-/** Appends one row to `events`. Never throws: logging must not break a user action. */
+/** Appends one row to `events` (as e001, e002…). Never throws: logging must not break a user action. */
 export function logEvent(type: string, opts: { postId?: string | null; metadata?: Record<string, unknown> } = {}) {
   const uid = auth.currentUser?.uid;
   if (!uid) return;
-  addDoc(collection(db, 'events'), {
+  createWithSeqId('events', {
     type,
     postId: opts.postId ?? null,
     userId: uid,

@@ -5,7 +5,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js';
 import { connectAuthEmulator, getAuth, onAuthStateChanged, signInAnonymously } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
 import {
-  addDoc, collection, connectFirestoreEmulator, doc, getFirestore, onSnapshot, query, serverTimestamp, setDoc, where,
+  collection, connectFirestoreEmulator, doc, getFirestore, onSnapshot, query, runTransaction, serverTimestamp, setDoc, where,
 } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-functions.js';
 
@@ -177,10 +177,18 @@ function showError(e) {
   if (!(code in ERRORS)) console.warn('[plateful]', e);
 }
 
+// Sequential event ids (e001, e002…): bump counters/events and write the event in one transaction.
+const seqId = (prefix, n) => `${prefix}${String(n).padStart(3, '0')}`;
+
 function logEvent(type, metadata) {
   if (!uid) return;
-  addDoc(collection(db, 'events'), {
-    type, postId, userId: uid, timestamp: serverTimestamp(), clientTimestamp: Date.now(), source: 'web', metadata,
+  const counterRef = doc(db, 'counters', 'events');
+  runTransaction(db, async (tx) => {
+    const n = ((await tx.get(counterRef)).data()?.last ?? 0) + 1;
+    tx.set(counterRef, { last: n });
+    tx.set(doc(db, 'events', seqId('e', n)), {
+      type, postId, userId: uid, timestamp: serverTimestamp(), clientTimestamp: Date.now(), source: 'web', metadata,
+    });
   }).catch(() => {});
 }
 

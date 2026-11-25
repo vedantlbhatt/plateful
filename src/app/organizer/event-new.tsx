@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
-import { addDoc, collection, serverTimestamp, Timestamp, updateDoc } from 'firebase/firestore';
+import { serverTimestamp, Timestamp, updateDoc } from 'firebase/firestore';
 import { useState } from 'react';
 import { TimeField } from '@/components/TimeField';
 import { Banner, Body, BuildingSelect, Button, Input, Overline, Row, Screen, Stack } from '@/components/ui';
-import { db } from '@/lib/firebase';
+import { createWithSeqId } from '@/lib/ids';
 import { logEvent } from '@/lib/log';
 import { scheduleLocal } from '@/lib/notifications';
 import { useSession } from '@/lib/session';
@@ -32,7 +32,7 @@ export default function NewEvent() {
       const remindAt = new Date(endsAt.getTime() - REMINDER_LEAD_MS);
       // Without a push token (Expo Go on Android, simulator) the reminder is a local notification.
       const local = !profile?.pushToken;
-      const ref = await addDoc(collection(db, 'eventSchedules'), {
+      const ref = await createWithSeqId('eventSchedules', {
         organizerId: user.uid,
         name: name.trim(),
         building,
