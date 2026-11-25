@@ -18,6 +18,11 @@ export type ClaimSource = 'app' | 'web';
  * students anywhere on campus after 3 minutes, and the web A/B test favoured
  * 12, so app and web claims match. The variant records the source and length.
  */
+/** Claim document id for the nth claim: c001 ... c999, then c1000. */
+export function claimIdFor(n: number): string {
+  return `c${String(n).padStart(3, '0')}`;
+}
+
 export function pickHold(source: ClaimSource): { minutes: number; variant: string } {
   return { minutes: HOLD_MIN, variant: `${source}_${HOLD_MIN}` };
 }
@@ -58,9 +63,17 @@ export async function claimPlate(
       );
       if (!existing.empty) throw new HttpsError('already-exists', 'You already have a plate held here.');
 
+      // Numbered ids (c001, c002, ...) like the restored claims. The counter
+      // lives in counters/claims; the skip loop guards against an id in use.
+      const counterRef = db.doc('counters/claims');
+      const counter = await tx.get(counterRef);
+      let n = Math.max(1, Number(counter.data()?.next) || 1);
+      let claimRef = db.doc(`claims/${claimIdFor(n)}`);
+      for (let i = 0; i < 500 && (await tx.get(claimRef)).exists; i++) claimRef = db.doc(`claims/${claimIdFor(++n)}`);
+
       const now = Timestamp.now();
       const expiresAt = Timestamp.fromMillis(now.toMillis() + hold.minutes * 60 * 1000);
-      const claimRef = db.collection('claims').doc();
+      tx.set(counterRef, { next: n + 1 }, { merge: true });
       tx.set(claimRef, {
         postId,
         studentId: uid,
