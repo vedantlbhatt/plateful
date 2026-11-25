@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import buildingsFile from '../../config/buildings.json';
 
 const buildingNames = new Map(buildingsFile.buildings.map((b: { id: string; name: string }) => [b.id, b.name]));
-export const buildingName = (id?: string) => (id ? buildingNames.get(id) ?? id : '');
+/** A name saved on the post (custom and restored buildings) wins over the bundled list. */
+export const buildingName = (id?: string, saved?: string | null) => saved?.trim() || (id ? buildingNames.get(id) ?? id : '');
 
 export type Post = {
   id: string;
@@ -142,6 +143,6 @@ export const countBy = <T,>(xs: T[], key: (x: T) => string | null | undefined) =
   return m;
 };
 export const claimSource = (c: Claim) => (c.source === 'web' ? 'web' : 'app');
-export const postLabel = (p: Post) => [p.food?.trim() || 'Free food', [buildingName(p.building), p.room].filter(Boolean).join(' ')].join(' · ');
+export const postLabel = (p: Post) => [p.food?.trim() || 'Free food', [buildingName(p.building, p.buildingName), p.room].filter(Boolean).join(' ')].join(' · ');
 export const dateLabel = (t?: Timestamp | null) =>
   ms(t) == null ? '–' : new Date(ms(t)!).toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric' });

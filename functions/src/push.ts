@@ -14,8 +14,17 @@ export type PushResult = { uid?: string; ok: boolean; error?: string; ticketId?:
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 
+export type PushOptions = {
+  /** Where to send. Empty = Expo. Set PUSH_API_URL to a local test server while testing. */
+  url?: string;
+  /** PUSH_DISABLED=true: send nothing, report every message as skipped (the push kill switch). */
+  disabled?: boolean;
+};
+
 /** Sends through Expo's push service (chunks of 100). Clears tokens Expo reports as dead. */
-export async function sendExpoPush(messages: PushMessage[]): Promise<PushResult[]> {
+export async function sendExpoPush(messages: PushMessage[], opts: PushOptions = {}): Promise<PushResult[]> {
+  if (opts.disabled) return messages.map((m) => ({ uid: m.uid, ok: false, error: 'push_disabled' }));
+  const url = opts.url || EXPO_PUSH_URL;
   const results: PushResult[] = [];
   for (let i = 0; i < messages.length; i += 100) {
     const chunk = messages.slice(i, i + 100);
@@ -26,7 +35,7 @@ export async function sendExpoPush(messages: PushMessage[]): Promise<PushResult[
       channelId: 'default',
     }));
     try {
-      const res = await fetch(EXPO_PUSH_URL, {
+      const res = await fetch(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify(body),

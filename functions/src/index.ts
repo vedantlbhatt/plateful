@@ -7,67 +7,51 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { claimPlate as claimPlateTx, resolveClaim as resolveClaimTx, type ClaimAction, type ClaimSource } from './claims';
 import { alertBody, buildingName, REGION } from './config';
-import { claimUrl, closedMessage, newPostMessage, postToGroupMe } from './groupme';
+import { claimUrl, closedMessage, newPostMessage, pickBotId, postToGroupMe } from './groupme';
 import { logEvents, type EventRow } from './log';
-import { sendExpoPush, type PushMessage } from './push';
-import { pickNextStudent, studentsInRange } from './recipients';
+import { sendExpoPush, type PushOptions } from './push';
+import { loadStudents, pickNextStudent } from './recipients';
+import { sendDueWave2s, sendWave1 } from './waves';
 
 initializeApp();
 setGlobalOptions({ region: REGION, maxInstances: 10 });
 
 // Set in functions/.env (see .env.example). Empty bot id = GroupMe posting off.
 const GROUPME_BOT_ID = defineString('GROUPME_BOT_ID', { default: '' });
+// Bot in the test GroupMe. Posts made with the organizer's Test mode on go only here.
+const GROUPME_TEST_BOT_ID = defineString('GROUPME_TEST_BOT_ID', { default: '' });
 const WEB_BASE_URL = defineString('WEB_BASE_URL', { default: '' });
 // Only for local testing against a local GroupMe test server.
 const GROUPME_API_URL = defineString('GROUPME_API_URL', { default: '' });
-const groupme = (text: string) => postToGroupMe(GROUPME_BOT_ID.value(), text, GROUPME_API_URL.value() || undefined);
+// Push: PUSH_DISABLED=true is the kill switch (nothing is sent); PUSH_API_URL points at a local test server while testing.
+const PUSH_DISABLED = defineString('PUSH_DISABLED', { default: '' });
+const PUSH_API_URL = defineString('PUSH_API_URL', { default: '' });
+const pushOpts = (): PushOptions => ({ disabled: PUSH_DISABLED.value() === 'true', url: PUSH_API_URL.value() || undefined });
+const groupme = (text: string, testMode: boolean) =>
+  postToGroupMe(pickBotId(testMode, GROUPME_BOT_ID.value(), GROUPME_TEST_BOT_ID.value()), text, GROUPME_API_URL.value() || undefined);
 const webBase = () => WEB_BASE_URL.value() || `https://${process.env.GCLOUD_PROJECT}.web.app`;
 
 const db = () => getFirestore();
 const alertId = () => db().collection('_ids').doc().id;
 
 // ---------------------------------------------------------------------------
-// onPostCreated: alert students whose picked buildings match or neighbour the post.
+// onPostCreated: wave 1 of alerts (students near the post); wave 2 is in the sweep.
 // ---------------------------------------------------------------------------
 export const onPostCreated = onDocumentCreated('posts/{postId}', async (event) => {
   const post = event.data?.data();
   if (!post || post.status !== 'active') return;
   const postId = event.params.postId;
 
-  const students = (await studentsInRange(post.building)).filter((s) => s.uid !== post.organizerId);
-  const body = alertBody(post as any);
-  const messages: (PushMessage & { alertId: string })[] = students
-    .filter((s) => s.pushToken)
-    .map((s) => {
-      const id = alertId();
-      return {
-        uid: s.uid,
-        to: s.pushToken!,
-        title: 'Free food nearby',
-        body,
-        data: { type: 'post_alert', postId, alertId: id },
-        alertId: id,
-      };
-    });
-
-  const results = await sendExpoPush(messages.map(({ alertId: _a, ...m }) => m));
-  await logEvents(
-    messages.map((m, i) => ({
-      type: 'alert_sent',
-      postId,
-      userId: m.uid,
-      metadata: { kind: 'new_post', alertId: m.alertId, channel: 'push', ok: results[i]?.ok ?? false, error: results[i]?.error ?? null, body },
-    })),
-  );
-  await event.data!.ref.update({ alertsSent: messages.length, studentsInRange: students.length });
-  logger.info('post alerts', { postId, inRange: students.length, sent: messages.length });
+  const { inRange, sent } = await sendWave1(event.data!.ref, post, pushOpts());
+  logger.info('post alerts wave 1', { postId, inRange, sent });
 
   // Cross-post to the Free Food GroupMe with a web claim link (no install needed).
   const link = claimUrl(webBase(), postId);
-  const gm = await groupme(newPostMessage(post as any, link));
+  const testMode = post.testMode === true;
+  const gm = await groupme(newPostMessage(post as any, link), testMode);
   await event.data!.ref.update({ groupmePosted: gm.ok, claimLink: link });
   await logEvents([
-    { type: 'groupme_posted', postId, userId: post.organizerId, metadata: { ok: gm.ok, skipped: gm.skipped ?? false, status: gm.status ?? null, error: gm.error ?? null, link } },
+    { type: 'groupme_posted', postId, userId: post.organizerId, metadata: { ok: gm.ok, skipped: gm.skipped ?? false, status: gm.status ?? null, error: gm.error ?? null, link, testMode } },
   ]);
 });
 
@@ -97,7 +81,7 @@ export const onPostUpdated = onDocumentUpdated('posts/{postId}', async (event) =
       },
     ]);
     if (after.groupmePosted) {
-      const gm = await groupme(closedMessage(after as any));
+      const gm = await groupme(closedMessage(after as any), after.testMode === true);
       await logEvents([{ type: 'groupme_closed_posted', postId, userId: after.organizerId, metadata: { ok: gm.ok, error: gm.error ?? null } }]);
     }
     return;
@@ -166,21 +150,25 @@ async function notifyNextStudent(postId: string, reason: string): Promise<EventR
   const post = snap.data();
   if (!post || post.status !== 'active' || (post.platesLeft ?? 0) <= 0) return null;
 
-  const [candidates, claims] = await Promise.all([
-    studentsInRange(post.building),
+  const [candidates, claims, alerts] = await Promise.all([
+    loadStudents(),
     db().collection('claims').where('postId', '==', postId).get(),
+    db().doc(`postAlerts/${postId}`).get(),
   ]);
   const exclude = new Set<string>([post.organizerId, ...(post.releaseNotified ?? [])]);
   claims.docs.forEach((d) => exclude.add(d.data().studentId));
 
-  const next = pickNextStudent(candidates, post.building, exclude);
+  // Before wave 2, a freed plate stays with wave-1 students; after it, anyone can get it.
+  const near = new Set<string>(alerts.data()?.wave1 ?? []);
+  const next = pickNextStudent(candidates, post.building, exclude, near, post.wave2Status === 'sent');
   if (!next) return null;
 
   const id = alertId();
   const body = alertBody(post as any);
-  const [result] = await sendExpoPush([
-    { uid: next.uid, to: next.pushToken!, title: 'A plate just opened up', body, data: { type: 'post_alert', postId, alertId: id } },
-  ]);
+  const [result] = await sendExpoPush(
+    [{ uid: next.uid, to: next.pushToken!, title: 'A plate just opened up', body, data: { type: 'post_alert', postId, alertId: id } }],
+    pushOpts(),
+  );
   await postRef.update({ releaseNotified: FieldValue.arrayUnion(next.uid) });
   return {
     type: 'renotify_sent',
@@ -191,7 +179,8 @@ async function notifyNextStudent(postId: string, reason: string): Promise<EventR
 }
 
 // ---------------------------------------------------------------------------
-// Every minute: expire holds past their expiresAt, close posts 4 hours after serving.
+// Every minute: expire holds past their expiresAt, close posts 4 hours after serving,
+// and send wave 2 of alerts for posts that went up 3+ minutes ago.
 // ---------------------------------------------------------------------------
 export const sweepClaimsAndPosts = onSchedule({ schedule: 'every 1 minutes', timeZone: 'America/New_York' }, async () => {
   const now = Timestamp.now();
@@ -212,7 +201,8 @@ export const sweepClaimsAndPosts = onSchedule({ schedule: 'every 1 minutes', tim
   );
   if (!stalePosts.empty) await batch.commit();
 
-  logger.info('sweep', { expiredClaims: staleClaims.size, closedPosts: stalePosts.size });
+  const wave2 = await sendDueWave2s(pushOpts());
+  logger.info('sweep', { expiredClaims: staleClaims.size, closedPosts: stalePosts.size, wave2Posts: wave2.posts, wave2Sent: wave2.sent });
 });
 
 // ---------------------------------------------------------------------------
@@ -230,18 +220,21 @@ export const sendEventReminders = onSchedule({ schedule: 'every 1 minutes', time
     const ev = doc.data();
     const user = (await db().doc(`users/${ev.organizerId}`).get()).data();
     const token = user?.pushToken;
-    const where = [buildingName(ev.building), ev.room].filter(Boolean).join(' ');
+    const where = [buildingName(ev.building, ev.buildingName), ev.room].filter(Boolean).join(' ');
     let result: { ok: boolean; error?: string } = { ok: false, error: 'no_push_token' };
     if (token) {
-      [result] = await sendExpoPush([
-        {
-          uid: ev.organizerId,
-          to: token,
-          title: 'Event ending soon',
-          body: 'Event ending soon. Any leftovers? Post in 30 sec.',
-          data: { type: 'reminder', scheduleId: doc.id, building: ev.building, room: ev.room ?? '' },
-        },
-      ]);
+      [result] = await sendExpoPush(
+        [
+          {
+            uid: ev.organizerId,
+            to: token,
+            title: 'Event ending soon',
+            body: 'Event ending soon. Any leftovers? Post in 30 sec.',
+            data: { type: 'reminder', scheduleId: doc.id, building: ev.building, buildingName: buildingName(ev.building, ev.buildingName), room: ev.room ?? '' },
+          },
+        ],
+        pushOpts(),
+      );
     }
     await doc.ref.update({ status: token ? 'sent' : 'failed', reminderSentAt: FieldValue.serverTimestamp() });
     await logEvents([

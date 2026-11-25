@@ -26,6 +26,14 @@ export function closedMessage(post: { food?: string; building: string; room?: st
   return `All gone: ${post.food?.trim() || 'Free food'} in ${where}. Thanks for grabbing a plate!`.slice(0, MAX_LEN);
 }
 
+/**
+ * Which bot a post goes through. Test-mode posts use only the test bot: with no
+ * test bot set they are skipped, never sent to the real group.
+ */
+export function pickBotId(testMode: boolean, realBotId: string, testBotId: string): string {
+  return testMode ? testBotId : realBotId;
+}
+
 export type BotResult = { ok: boolean; skipped?: boolean; status?: number; error?: string };
 
 export async function postToGroupMe(botId: string, text: string, url: string = GROUPME_POST_URL): Promise<BotResult> {
