@@ -1,7 +1,7 @@
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { buildingName, HOLD_MIN } from './config';
-import { logEvents, nextFromCounter } from './log';
+import { logEvents } from './log';
 
 export type ClaimAction = 'release' | 'pickup' | 'expire';
 
@@ -67,13 +67,13 @@ export async function claimPlate(
       // lives in counters/claims; the skip loop guards against an id in use.
       const counterRef = db.doc('counters/claims');
       const counter = await tx.get(counterRef);
-      let n = nextFromCounter(counter.data());
+      let n = Math.max(1, Number(counter.data()?.next) || 1);
       let claimRef = db.doc(`claims/${claimIdFor(n)}`);
       for (let i = 0; i < 500 && (await tx.get(claimRef)).exists; i++) claimRef = db.doc(`claims/${claimIdFor(++n)}`);
 
       const now = Timestamp.now();
       const expiresAt = Timestamp.fromMillis(now.toMillis() + hold.minutes * 60 * 1000);
-      tx.set(counterRef, { last: n, next: n + 1 }, { merge: true });
+      tx.set(counterRef, { next: n + 1 }, { merge: true });
       tx.set(claimRef, {
         postId,
         studentId: uid,
