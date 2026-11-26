@@ -5,6 +5,7 @@ import { ALERT_RADIUS_M, LOCATION_MAX_AGE_MS, nearness, pickNextStudent, splitWa
 import { sendExpoPush } from './push';
 import { pickBotId } from './groupme';
 import { claimIdFor } from './claims';
+import { eventIdFor, nextFromCounter } from './log';
 
 test('alert text matches "[Food], [Building room], [N] plates left, [tags]"', () => {
   assert.equal(
@@ -134,4 +135,12 @@ test('claim ids are numbered like the restored ones', () => {
   assert.equal(claimIdFor(1), 'c001');
   assert.equal(claimIdFor(57), 'c057');
   assert.equal(claimIdFor(1000), 'c1000');
+});
+
+test('counters continue after last or next, and event ids are numbered', () => {
+  assert.equal(nextFromCounter(undefined), 1);
+  assert.equal(nextFromCounter({ last: 687 }), 688);
+  assert.equal(nextFromCounter({ next: 108 }), 108);
+  assert.equal(nextFromCounter({ last: 107, next: 108 }), 108);
+  assert.equal(eventIdFor(688), 'e688');
 });
