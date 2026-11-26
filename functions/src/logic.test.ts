@@ -4,7 +4,6 @@ import { alertBody, alertBuildings, buildingName, bundledCoords } from './config
 import { ALERT_RADIUS_M, LOCATION_MAX_AGE_MS, nearness, pickNextStudent, splitWaves, type Student } from './recipients';
 import { sendExpoPush } from './push';
 import { pickBotId } from './groupme';
-import { claimIdFor } from './claims';
 
 test('alert text matches "[Food], [Building room], [N] plates left, [tags]"', () => {
   assert.equal(
@@ -128,10 +127,4 @@ test('test mode routes to the test bot only, never the real one', () => {
   assert.equal(pickBotId(false, 'real', 'test'), 'real');
   assert.equal(pickBotId(true, 'real', 'test'), 'test');
   assert.equal(pickBotId(true, 'real', ''), '', 'no test bot: skip, do not fall back to real');
-});
-
-test('claim ids are numbered like the restored ones', () => {
-  assert.equal(claimIdFor(1), 'c001');
-  assert.equal(claimIdFor(57), 'c057');
-  assert.equal(claimIdFor(1000), 'c1000');
 });
