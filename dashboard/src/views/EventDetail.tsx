@@ -43,7 +43,7 @@ export function EventDetail({ post: p, live, onClose }: { post: Post; live: Live
   const logged = (type: string) => log.filter((e) => e.type === type);
   const counts = p.sheetCounts ?? {};
 
-  const org = live.users.get(p.organizerId);
+  const org = live.users.get(p.organizerId ?? "");
   const orgName = org?.displayName || p.organization || org?.email || '–';
   const place = [p.buildingName || buildingName(p.building), p.room].filter(Boolean).join(' ');
   const created = ms(p.createdAt);

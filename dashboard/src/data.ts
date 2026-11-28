@@ -31,14 +31,8 @@ export type Post = {
   postTimeMs?: number | null;
   scheduleId?: string | null;
   photoUrl?: string | null;
-  servedAt?: Timestamp | null;
   tags?: string[];
-  organization?: string;
-  eventName?: string;
-  buildingName?: string;
-  fromReminder?: boolean;
   firstEstimate?: number | null;
-  countEdits?: number | null;
   walkIns?: number | null;
   alertsSent?: number | null;
   groupmePost?: { text?: string; group?: string } | null;
